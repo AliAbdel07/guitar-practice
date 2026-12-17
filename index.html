@@ -424,18 +424,18 @@ function chroma(){
   c[((r%12)+12)%12]+=Math.pow(10,d/20)*(1-dev*1.6)}
  const sum=c.reduce((a,b)=>a+b,0)||1;for(let i=0;i<12;i++)sm[i]=sm[i]*.5+c[i]/sum*.5;return sm}
 function tonesOf(p){const iv=IV[p.q]||IV[''];return{iv,t:[...new Set(iv.map(x=>(p.pc+x)%12))]}}
-function judge(name){
- const p=parseChord(name);if(!p)return null;const {iv,t}=tonesOf(p);const ch=chroma(),mx=Math.max(...ch)||1,n=[...ch].map(v=>v/mx),tot=n.reduce((a,b)=>a+b,0)||1;
+function judge(name,cap=0){
+ const p0=parseChord(name);if(!p0)return null;const p={...p0,pc:(p0.pc+cap)%12};const {iv,t}=tonesOf(p);const ch=chroma(),mx=Math.max(...ch)||1,n=[...ch].map(v=>v/mx),tot=n.reduce((a,b)=>a+b,0)||1;
  const inr=t.reduce((a,x)=>a+n[x],0)/tot,key=[p.pc,(p.pc+(iv[1]??7))%12];
  const missing=t.filter(x=>n[x]<.12),keyMiss=key.filter(x=>n[x]<.12);
  const extra=[...Array(12).keys()].filter(x=>!t.includes(x)&&n[x]>.55).sort((a,b)=>n[b]-n[a]);
  return{ok:inr>=.5&&!keyMiss.length,inr,missing,extra,n,p}}
 function guess(n){let best='',bs=-1;for(let pc=0;pc<12;pc++)for(const q of['','m']){const t=IV[q].map(x=>(pc+x)%12);let dot=0,nn=0;for(let i=0;i<12;i++){nn+=n[i]*n[i];if(t.includes(i))dot+=n[i]*(i==pc?1:.8)}const sc=dot/Math.sqrt(nn*2.64||1);if(sc>bs){bs=sc;best=NAMES[pc]+q}}return best}
-function strFor(name,pc){const sh=shapeOf(name);if(!sh)return[];return sh.f.map((f,i)=>f>=0&&(OPENMIDI[i]+f)%12==pc?i:-1).filter(i=>i>=0)}
-function hints(name,j){const out=[],bad=[];
- for(const pc of j.missing){const ss=strFor(name,pc);ss.forEach(s=>bad.push(s));out.push(`Can't hear ${NAMES[pc]}`+(ss.length?` (string ${ss.map(s=>6-s).sort().join(' or ')}). Press firmly near the fret and keep other fingers off it.`:'.'))}
+function strFor(name,pc,cap=0){const sh=shapeOf(name);if(!sh)return[];return sh.f.map((f,i)=>f>=0&&(OPENMIDI[i]+f+cap)%12==pc?i:-1).filter(i=>i>=0)}
+function hints(name,j,cap=0){const out=[],bad=[];
+ for(const pc of j.missing){const ss=strFor(name,pc,cap);ss.forEach(s=>bad.push(s));out.push(`Can't hear ${NAMES[pc]}`+(ss.length?` (string ${ss.map(s=>6-s).sort().join(' or ')}). Press firmly near the fret and keep other fingers off it.`:'.'))}
  if(j.extra.length)out.push(`Hearing ${NAMES[j.extra[0]]}, which isn't in ${name}. Check for a finger on the wrong fret or a string that should be muted.`);
- const g=guess(j.n);if(g&&g!=name&&!j.ok)out.push(`It sounds closer to ${g}.`);return{out,bad:[...new Set(bad)]}}
+ const g=tr(guess(j.n),-cap);if(g&&g!=name&&!j.ok)out.push(`It sounds closer to ${g}.`);return{out,bad:[...new Set(bad)]}}
 
 /* ---------- play along (follow) ---------- */
 let follow=false,fListen=false,hold=0,cool=0,lastT=0,fBad=0;
@@ -451,12 +451,12 @@ async function startFollowMic(){const ok=await startMic($('#eSong'));if(!ok){$('
 function stopFollowMic(){fListen=false;$('#fMic').textContent='Listen';unlisten()}
 function go(i){fi=Math.max(0,Math.min(seq.length-1,i));hold=0;markFollow()}
 function followTick(){const now=performance.now(),dt=now-lastT;lastT=now;const name=seq[fi];if(!name)return;
- const lv=level();if(!isPlaying(lv)){$('#fStat').textContent=silent>3000?DEAD:`Strum ${name}`;$('#fStat').className='stat';$('#fMet').style.width='0';hold=0;chroma();return}
- const j=judge(name);$('#fMet').style.width=Math.round(Math.min(1,j.inr/.5)*100)+'%';if(cool>0){cool-=dt;return}
+ const lv=level();if(!isPlaying(lv)){$('#fStat').textContent=silent>3000?DEAD:`Strum ${name}`+(cur().capo?` (capo ${cur().capo})`:'');$('#fStat').className='stat';$('#fMet').style.width='0';hold=0;chroma();return}
+ const cap=cur().capo||0,j=judge(name,cap);$('#fMet').style.width=Math.round(Math.min(1,j.inr/.5)*100)+'%';if(cool>0){cool-=dt;return}
  if(j.ok){fBad=0;hold+=dt;$('#fStat').textContent=`${name} sounds good`;$('#fStat').className='stat ok';
   if(hold>150){if(fi>=seq.length-1){$('#fStat').textContent='Song finished, nice work!';stopFollowMic();return}
    const same=seq[fi+1]==name;go(fi+1);cool=same?1100:350}}
- else{hold=0;fBad+=dt;if(fBad<300)return;const h=hints(name,j);$('#fStat').textContent=h.out[0]||`Listening for ${name}`;$('#fStat').className='stat bad'}}
+ else{hold=0;fBad+=dt;if(fBad<300)return;const h=hints(name,j,cap);$('#fStat').textContent=h.out[0]||`Listening for ${name}`;$('#fStat').className='stat bad'}}
 $('#bFollow').onclick=()=>follow?closeFollow():openFollow();
 $('#fClose').onclick=closeFollow;$('#fNx').onclick=()=>go(fi+1);$('#fPrev').onclick=()=>go(fi-1);
 $('#fMic').onclick=()=>fListen?stopFollowMic():startFollowMic();
