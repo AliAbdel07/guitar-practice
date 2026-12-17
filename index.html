@@ -59,6 +59,7 @@ input[type=range]{accent-color:var(--red);width:110px}
 .stat{font-weight:600}
 .stat.ok{color:var(--ok)}.stat.bad{color:var(--bad)}
 .meter{height:8px;background:var(--pan);border-radius:4px;overflow:hidden;margin:8px 0}
+.mic{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mut)}.mic b{font-weight:500}.mic span{flex:1;height:4px;background:var(--pan);border-radius:2px;overflow:hidden;max-width:160px}.mic i{display:block;height:100%;width:0;background:var(--mut)}
 .meter i{display:block;height:100%;width:0;background:var(--ok);transition:width .1s}
 .ctl{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
 .lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin-top:14px}
@@ -149,7 +150,7 @@ Or inline like [G]this and [D]this"></textarea></label>
   <div class="err" id="eTune"></div>
   <div class="note" id="tNote">–</div>
   <div class="gauge"><div class="zone"></div><div class="tick" style="left:25%"></div><div class="tick" style="left:50%"></div><div class="tick" style="left:75%"></div><div class="needle" id="needle"></div></div>
-  <div class="tmsg" id="tMsg">Tap Start, then pluck one string</div>
+  <div class="mic" style="justify-content:center"><b>Mic</b><span><i></i></span></div><div class="tmsg" id="tMsg">Tap Start, then pluck one string</div>
   <div class="mut small" id="tHz">Standard tuning E A D G B E</div>
   <div class="strs" id="strs"></div>
   <div class="ctl" style="justify-content:center"><button class="btn pri" id="bTune">Start tuner</button></div>
@@ -164,14 +165,14 @@ Or inline like [G]this and [D]this"></textarea></label>
    <h2>Chord check</h2>
    <p class="small mut">Pick a chord, strum it, and see if every note rings.</p>
    <div class="ctl"><input type="text" id="cName" value="G" style="width:110px" aria-label="Chord name"><button class="btn pri" id="bCheck">Listen</button><button class="btn" id="bRand">Random chord</button></div>
-   <div class="chk"><div id="cDia"></div><div style="flex:1;min-width:160px"><div class="big-res" id="cRes">Strum when ready</div><div class="meter"><i id="cMet"></i></div><ul class="hints small" id="cHints"></ul></div></div>
+   <div class="chk"><div id="cDia"></div><div style="flex:1;min-width:160px"><div class="big-res" id="cRes">Strum when ready</div><div class="meter"><i id="cMet"></i></div><div class="mic"><b>Mic</b><span><i></i></span></div><ul class="hints small" id="cHints"></ul></div></div>
   </div>
   <div class="panel">
    <h2>Chord change drill</h2>
    <p class="small mut">Switch between chords as fast as you cleanly can for 60 seconds. Each clean chord counts.</p>
    <div class="chips" id="dSel"></div>
    <div class="chk"><div id="dDia"></div><div><div class="timer" id="dTime">60</div><div class="big-res"><span id="dCount">0</span> changes</div><div class="small mut">Best: <span id="dBest">0</span></div></div></div>
-   <div class="stat" id="dStat"></div>
+   <div class="stat" id="dStat"></div><div class="mic"><b>Mic</b><span><i></i></span></div>
    <div class="ctl"><button class="btn pri" id="bDrill">Start drill</button></div>
   </div>
  </div>
@@ -183,7 +184,7 @@ Or inline like [G]this and [D]this"></textarea></label>
 
 <div class="follow" id="follow"><div class="fw">
  <div id="fCur"></div><div id="fNext"></div>
- <div><div class="stat" id="fStat">Strum the highlighted chord</div><div class="meter"><i id="fMet"></i></div>
+ <div><div class="stat" id="fStat">Strum the highlighted chord</div><div class="meter"><i id="fMet"></i></div><div class="mic"><b>Mic</b><span><i></i></span></div>
  <div class="ctl"><button class="btn sm" id="fPrev">Back</button><button class="btn sm" id="fNx">Next</button><button class="btn sm" id="fMic">Listen</button><button class="btn sm" id="fClose">Close</button></div></div>
 </div></div>
 
@@ -381,25 +382,41 @@ function stopScroll(){scr=false;cancelAnimationFrame(sraf);$('#bScroll').classLi
 $('#bScroll').onclick=()=>{if(scr)return stopScroll();scr=true;slast=0;sacc=0;$('#bScroll').classList.add('on');$('#bScroll').textContent='Stop scroll';sraf=requestAnimationFrame(stepScroll)};
 
 /* ---------- audio core ---------- */
-let ac=null,stream=null,an=null,anT=null,fbuf,tbuf,loopFn=null,lraf=0;
-async function getAC(){if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();if(ac.state=='suspended')await ac.resume();return ac}
-const MICMSG='The microphone isn\'t available here. Listening needs mic access: open the app file in Chrome on your computer and allow the microphone when asked. Everything else works without it.';
+let ac=null,mac=null,stream=null,src=null,an=null,anT=null,sink=null,fbuf,tbuf,loopFn=null,lraf=0,noise=.002,silent=0,lastF=0;
+const AC=window.AudioContext||window.webkitAudioContext;
+async function getAC(){if(!ac)ac=new AC();if(ac.state!='running')await ac.resume();return ac}
+const MICMSG='The microphone isn\'t available. Check that this page is allowed to use the mic (on iPhone: Settings, then Safari, then Microphone) and reload. Everything else works without it.';
+function setSession(t){try{if(navigator.audioSession)navigator.audioSession.type=t}catch(e){}}
 async function startMic(errEl){
- try{await getAC();
+ try{
   if(!stream){if(!navigator.mediaDevices?.getUserMedia)throw new Error('none');
+   if(!mac||mac.state=='closed'){mac=new AC();mac.onstatechange=()=>{if(stream&&mac.state!='running')mac.resume().catch(()=>{})}}
+   mac.resume().catch(()=>{});setSession('play-and-record');
    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-   const src=ac.createMediaStreamSource(stream);an=ac.createAnalyser();an.fftSize=16384;an.smoothingTimeConstant=0;src.connect(an);
-   anT=ac.createAnalyser();anT.fftSize=4096;src.connect(anT);fbuf=new Float32Array(an.frequencyBinCount);tbuf=new Float32Array(anT.fftSize)}
+   if(mac.state!='running')await mac.resume();
+   src=mac.createMediaStreamSource(stream);an=mac.createAnalyser();an.fftSize=16384;an.smoothingTimeConstant=0;src.connect(an);
+   anT=mac.createAnalyser();anT.fftSize=4096;src.connect(anT);
+   sink=mac.createGain();sink.gain.value=0;an.connect(sink);anT.connect(sink);sink.connect(mac.destination);
+   fbuf=new Float32Array(an.frequencyBinCount);tbuf=new Float32Array(anT.fftSize);noise=.002;silent=0;lastF=performance.now()}
   if(errEl)errEl.classList.remove('on');return true}
- catch(e){stream=null;if(errEl){errEl.textContent=MICMSG;errEl.classList.add('on')}return false}}
+ catch(e){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;setSession('auto');if(errEl){errEl.textContent=MICMSG;errEl.classList.add('on')}return false}}
 function listen(fn){loopFn=fn;cancelAnimationFrame(lraf);const tick=()=>{if(!loopFn)return;loopFn();lraf=requestAnimationFrame(tick)};lraf=requestAnimationFrame(tick)}
-function unlisten(){loopFn=null;cancelAnimationFrame(lraf);if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
-function level(){anT.getFloatTimeDomainData(tbuf);let r=0;for(let i=0;i<tbuf.length;i++)r+=tbuf[i]*tbuf[i];return Math.sqrt(r/tbuf.length)}
+function unlisten(){loopFn=null;cancelAnimationFrame(lraf);if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;try{src.disconnect();sink.disconnect()}catch(e){}setSession('auto')}
+ document.querySelectorAll('.mic i').forEach(e=>e.style.width='0')}
+/* mic level with an automatic noise floor; also updates the little mic meters */
+function level(){anT.getFloatTimeDomainData(tbuf);let r=0;for(let i=0;i<tbuf.length;i++)r+=tbuf[i]*tbuf[i];r=Math.sqrt(r/tbuf.length);
+ const now=performance.now(),dt=now-lastF;lastF=now;
+ if(r<noise*1.5)noise=noise*.98+r*.02;else noise*=1.0005;noise=Math.max(.0005,Math.min(.02,noise));
+ silent=r<.0002?silent+dt:0;
+ const w=Math.min(100,Math.round(Math.sqrt(r/.1)*100))+'%';document.querySelectorAll('.mic i').forEach(e=>e.style.width=w);
+ return r}
+const isPlaying=lv=>lv>Math.max(.0015,noise*2);
+const DEAD='No sound is reaching the app from the mic. Try stopping and starting again, or reload the page.';
 
 /* chroma: how much of each of the 12 notes is sounding */
 const sm=new Float32Array(12);
 function chroma(){
- an.getFloatFrequencyData(fbuf);const sr=ac.sampleRate,N=an.fftSize,c=new Float32Array(12);
+ an.getFloatFrequencyData(fbuf);const sr=mac.sampleRate,N=an.fftSize,c=new Float32Array(12);
  const lo=Math.floor(75*N/sr),hi=Math.ceil(1300*N/sr);let top=-200;for(let i=lo;i<=hi;i++)if(fbuf[i]>top)top=fbuf[i];
  for(let i=lo;i<=hi;i++){const d=fbuf[i];if(d<top-40||!(d>fbuf[i-1]&&d>=fbuf[i+1]))continue;
   const a=fbuf[i-1],b=fbuf[i+1],den=a-2*d+b,p=den?.5*(a-b)/den:0,f=(i+p)*sr/N;
@@ -410,19 +427,18 @@ function tonesOf(p){const iv=IV[p.q]||IV[''];return{iv,t:[...new Set(iv.map(x=>(
 function judge(name){
  const p=parseChord(name);if(!p)return null;const {iv,t}=tonesOf(p);const ch=chroma(),mx=Math.max(...ch)||1,n=[...ch].map(v=>v/mx),tot=n.reduce((a,b)=>a+b,0)||1;
  const inr=t.reduce((a,x)=>a+n[x],0)/tot,key=[p.pc,(p.pc+(iv[1]??7))%12];
- const missing=t.filter(x=>n[x]<.16),keyMiss=key.filter(x=>n[x]<.16);
+ const missing=t.filter(x=>n[x]<.12),keyMiss=key.filter(x=>n[x]<.12);
  const extra=[...Array(12).keys()].filter(x=>!t.includes(x)&&n[x]>.55).sort((a,b)=>n[b]-n[a]);
- return{ok:inr>=.6&&!keyMiss.length,inr,missing,extra,n,p}}
+ return{ok:inr>=.5&&!keyMiss.length,inr,missing,extra,n,p}}
 function guess(n){let best='',bs=-1;for(let pc=0;pc<12;pc++)for(const q of['','m']){const t=IV[q].map(x=>(pc+x)%12);let dot=0,nn=0;for(let i=0;i<12;i++){nn+=n[i]*n[i];if(t.includes(i))dot+=n[i]*(i==pc?1:.8)}const sc=dot/Math.sqrt(nn*2.64||1);if(sc>bs){bs=sc;best=NAMES[pc]+q}}return best}
 function strFor(name,pc){const sh=shapeOf(name);if(!sh)return[];return sh.f.map((f,i)=>f>=0&&(OPENMIDI[i]+f)%12==pc?i:-1).filter(i=>i>=0)}
 function hints(name,j){const out=[],bad=[];
  for(const pc of j.missing){const ss=strFor(name,pc);ss.forEach(s=>bad.push(s));out.push(`Can't hear ${NAMES[pc]}`+(ss.length?` (string ${ss.map(s=>6-s).sort().join(' or ')}). Press firmly near the fret and keep other fingers off it.`:'.'))}
  if(j.extra.length)out.push(`Hearing ${NAMES[j.extra[0]]}, which isn't in ${name}. Check for a finger on the wrong fret or a string that should be muted.`);
  const g=guess(j.n);if(g&&g!=name&&!j.ok)out.push(`It sounds closer to ${g}.`);return{out,bad:[...new Set(bad)]}}
-const PLAY=.012;
 
 /* ---------- play along (follow) ---------- */
-let follow=false,fListen=false,hold=0,cool=0,lastT=0;
+let follow=false,fListen=false,hold=0,cool=0,lastT=0,fBad=0;
 function markFollow(scroll=true){
  document.querySelectorAll('#sheet .ch.cur').forEach(e=>e.classList.remove('cur'));
  document.querySelectorAll('#sheet .ch[data-i]').forEach(e=>e.classList.toggle('done',+e.dataset.i<fi));
@@ -435,12 +451,12 @@ async function startFollowMic(){const ok=await startMic($('#eSong'));if(!ok){$('
 function stopFollowMic(){fListen=false;$('#fMic').textContent='Listen';unlisten()}
 function go(i){fi=Math.max(0,Math.min(seq.length-1,i));hold=0;markFollow()}
 function followTick(){const now=performance.now(),dt=now-lastT;lastT=now;const name=seq[fi];if(!name)return;
- const lv=level();if(lv<PLAY){$('#fStat').textContent=`Strum ${name}`;$('#fStat').className='stat';$('#fMet').style.width='0';hold=0;chroma();return}
- const j=judge(name);$('#fMet').style.width=Math.round(Math.min(1,j.inr/.6)*100)+'%';if(cool>0){cool-=dt;return}
- if(j.ok){hold+=dt;$('#fStat').textContent=`${name} sounds good`;$('#fStat').className='stat ok';
-  if(hold>220){if(fi>=seq.length-1){$('#fStat').textContent='Song finished, nice work!';stopFollowMic();return}
+ const lv=level();if(!isPlaying(lv)){$('#fStat').textContent=silent>3000?DEAD:`Strum ${name}`;$('#fStat').className='stat';$('#fMet').style.width='0';hold=0;chroma();return}
+ const j=judge(name);$('#fMet').style.width=Math.round(Math.min(1,j.inr/.5)*100)+'%';if(cool>0){cool-=dt;return}
+ if(j.ok){fBad=0;hold+=dt;$('#fStat').textContent=`${name} sounds good`;$('#fStat').className='stat ok';
+  if(hold>150){if(fi>=seq.length-1){$('#fStat').textContent='Song finished, nice work!';stopFollowMic();return}
    const same=seq[fi+1]==name;go(fi+1);cool=same?1100:350}}
- else{hold=0;const h=hints(name,j);$('#fStat').textContent=h.out[0]||`Listening for ${name}`;$('#fStat').className='stat bad'}}
+ else{hold=0;fBad+=dt;if(fBad<300)return;const h=hints(name,j);$('#fStat').textContent=h.out[0]||`Listening for ${name}`;$('#fStat').className='stat bad'}}
 $('#bFollow').onclick=()=>follow?closeFollow():openFollow();
 $('#fClose').onclick=closeFollow;$('#fNx').onclick=()=>go(fi+1);$('#fPrev').onclick=()=>go(fi-1);
 $('#fMic').onclick=()=>fListen?stopFollowMic():startFollowMic();
@@ -470,7 +486,7 @@ function yin(buf,sr){const n=buf.length;let r=0;for(let i=0;i<n;i++)r+=buf[i]*bu
  if(T<0)return -1;const a=cm[T-1],b=cm[T],c=cm[T+1],den=a-2*b+c,p=den?.5*(a-c)/den:0;return sr/(T+p)}
 let tOn=false,fq=[],tFrame=0;
 const tuned=new Set();
-function tunerTick(){if(++tFrame%2)return;anT.getFloatTimeDomainData(tbuf);const f=yin(tbuf,ac.sampleRate);
+function tunerTick(){if(++tFrame%2)return;level();if(silent>3000)$('#tMsg').textContent='No sound from the mic';const f=yin(tbuf,mac.sampleRate);
  if(f<0||f>1100){return}
  fq.push(f);if(fq.length>5)fq.shift();const fs=[...fq].sort((a,b)=>a-b)[fq.length>>1];
  const midi=69+12*Math.log2(fs/440);let si=0,bd=99;STR.forEach((s,i)=>{const d=Math.abs(midi-s.m);if(d<bd){bd=d;si=i}});
@@ -497,13 +513,13 @@ function renderCheckDia(bad){const n=$('#cName').value.trim();$('#cDia').innerHT
 $('#dlib').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;$('#cName').value=b.dataset.c;renderCheckDia([]);resetCheck();window.scrollTo({top:0,behavior:'smooth'})});
 $('#cName').addEventListener('input',()=>{renderCheckDia([]);resetCheck()});
 $('#bRand').onclick=()=>{let c;do c=BEGIN[Math.floor(Math.random()*20)];while(c==$('#cName').value);$('#cName').value=c;renderCheckDia([]);resetCheck()};
-let cOn=false,cHold=0,cLast=0,cGood=0;
+let cOn=false,cHold=0,cLast=0,cGood=0,cBad=0;
 function resetCheck(){cHold=0;cGood=0;$('#cRes').textContent=cOn?'Listening…':'Strum when ready';$('#cRes').style.color='';$('#cHints').innerHTML='';$('#cMet').style.width='0'}
 function checkTick(){const now=performance.now(),dt=now-cLast;cLast=now;const name=$('#cName').value.trim();if(!parseChord(name))return;
- const lv=level();if(lv<PLAY){chroma();if(cGood>0)cGood-=dt;if(cGood<=0&&cHold==0){$('#cRes').textContent='Listening… strum '+name;$('#cRes').style.color=''}return}
- const j=judge(name);$('#cMet').style.width=Math.round(Math.min(1,j.inr/.6)*100)+'%';
- if(j.ok){cHold+=dt;if(cHold>250){$('#cRes').textContent=`Yes! That's ${name}`;$('#cRes').style.color='var(--ok)';$('#cHints').innerHTML='';renderCheckDia([]);cGood=900}}
- else{cHold=0;if(cGood>0){cGood-=dt;return}const h=hints(name,j);$('#cRes').textContent='Not quite';$('#cRes').style.color='var(--bad)';
+ const lv=level();if(!isPlaying(lv)){chroma();if(cGood>0)cGood-=dt;if(cGood<=0&&cHold==0){$('#cRes').textContent=silent>3000?'No sound from mic':'Listening… strum '+name;$('#cRes').style.color='';$('#cHints').innerHTML=silent>3000?`<li>${esc(DEAD)}</li>`:''}return}
+ const j=judge(name);$('#cMet').style.width=Math.round(Math.min(1,j.inr/.5)*100)+'%';
+ if(j.ok){cBad=0;cHold+=dt;if(cHold>200){$('#cRes').textContent=`Yes! That's ${name}`;$('#cRes').style.color='var(--ok)';$('#cHints').innerHTML='';renderCheckDia([]);cGood=1500}}
+ else{cHold=0;cBad+=dt;if(cGood>0){cGood-=dt;return}if(cBad<300)return;const h=hints(name,j);$('#cRes').textContent='Not quite';$('#cRes').style.color='var(--bad)';
   $('#cHints').innerHTML=h.out.map(x=>`<li>${esc(x)}</li>`).join('');renderCheckDia(h.bad)}}
 async function startCheck(){if(!await startMic($('#ePrac')))return;stopDrill();cOn=true;$('#bCheck').textContent='Stop';$('#bCheck').classList.add('on');resetCheck();cLast=performance.now();listen(checkTick)}
 function stopCheck(){if(!cOn)return;cOn=false;unlisten();$('#bCheck').textContent='Listen';$('#bCheck').classList.remove('on');resetCheck()}
@@ -518,7 +534,7 @@ let dOn=false,dEnd=0,dCnt=0,dTar='',dHold=0,dLast=0,dCool=0;
 function nextTarget(){const opts=drillSet.filter(c=>c!=dTar);dTar=opts[Math.floor(Math.random()*opts.length)]||drillSet[0];$('#dDia').innerHTML=svgChord(dTar,{cls:'big'})}
 function drillTick(){const now=performance.now(),dt=now-dLast;dLast=now;const left=Math.max(0,Math.ceil((dEnd-now)/1000));$('#dTime').textContent=left;
  if(left<=0){const best=store.get('gp.best',0);if(dCnt>best){store.set('gp.best',dCnt);$('#dBest').textContent=dCnt}$('#dStat').textContent=`Time! ${dCnt} clean changes${dCnt>best?', a new best':''}.`;$('#dStat').className='stat ok';stopDrill(true);return}
- const lv=level();if(lv<PLAY){chroma();dHold=0;return}const j=judge(dTar);if(dCool>0){dCool-=dt;return}
+ const lv=level();if(!isPlaying(lv)){chroma();dHold=0;if(silent>3000){$('#dStat').textContent=DEAD;$('#dStat').className='stat bad'}return}const j=judge(dTar);if(dCool>0){dCool-=dt;return}
  if(j.ok){dHold+=dt;if(dHold>200){dCnt++;$('#dCount').textContent=dCnt;dHold=0;dCool=300;nextTarget();$('#dStat').textContent='Clean! Next one';$('#dStat').className='stat ok'}}
  else{dHold=0;$('#dStat').textContent=hints(dTar,j).out[0]||'';$('#dStat').className='stat bad'}}
 async function startDrill(){if(drillSet.length<2){$('#dStat').textContent='Pick at least two chords';$('#dStat').className='stat bad';return}
