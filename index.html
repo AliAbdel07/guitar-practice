@@ -103,6 +103,7 @@ svg .dot.bad{fill:var(--bad)}
 svg .ft{fill:var(--bg);font:700 6px Inter,sans-serif;text-anchor:middle}
 svg .lb{fill:currentColor;font:600 7px Inter,sans-serif}
 .qstaff svg,.lsvg svg{width:100%;max-width:420px;height:auto;display:block;color:var(--ink)}
+.mstaff svg{width:100%;height:auto;display:block;color:var(--ink);margin-top:8px}.mstaff .lab{transition:opacity .15s}.mstaff.hide .lab{opacity:0}.mstaff.hide .lab.show{opacity:1}.mstaff rect.hit{cursor:pointer}
 .qstaff{margin:10px 0}.qstaff svg{max-width:300px;margin:auto}
 .qbtns{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin:8px 0}
 .qbtns button{min-height:48px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font:800 18px Archivo,sans-serif}
@@ -205,7 +206,11 @@ Or inline like [G]this and [D]this"></textarea></label>
    <div class="small mut">Streak <b id="qStreak">0</b> · Best <b id="qBest">0</b></div>
   </div>
   <div class="panel">
-   <h2>How it works</h2>
+   <h2>Read with letters</h2>
+   <p class="small mut">A short melody with each note's letter under it. Read along, then hide the letters and tap any note to check yourself.</p>
+   <div class="ctl"><select id="mClef" aria-label="Clef"><option value="t">Treble clef</option><option value="b">Bass clef</option><option value="g">Both (grand staff)</option></select><button class="btn" id="mNew">New melody</button><button class="btn on" id="mLab">Letters: on</button></div>
+   <div id="mStaff" class="mstaff"></div>
+   <h2 style="margin-top:18px;font-size:20px">How it works</h2>
    <p class="small">Read the lessons below in order, then practise with the quiz. Pick Guitar or Piano at the top of the quiz; the lessons change to match. Start on Level 1 in <b>tap</b> mode. When names come quickly, switch to <b>play it</b> mode: the app shows a note and listens for you to play it on your instrument, which connects reading to your hands.</p>
    <div class="err" id="eRead"></div>
   </div>
@@ -596,7 +601,8 @@ function staff(notes,o={}){
    if(k=='e')s+=up?`<path d="M${sx} ${ey} q 9 8 7 20" fill="none" stroke="${col}" stroke-width="2"/>`:`<path d="M${sx} ${ey} q 9 -8 7 -20" fill="none" stroke="${col}" stroke-width="2"/>`}
   if(n.dot)s+=`<circle cx="${x+11}" cy="${st%2?y:y-4}" r="1.8" fill="${col}"/>`;
   if(n.a)s+=`<text x="${x-19}" y="${y+6}" font-size="19" fill="${col}" text-anchor="middle">${n.a>0?'♯':'♭'}</text>`;
-  if(n.lab)s+=`<text x="${x}" y="154" font-size="12" font-weight="700" fill="${col}" text-anchor="middle" font-family="Inter,sans-serif">${esc(n.lab)}</text>`});
+  if(n.lab)s+=`<text class="lab" data-i="${i}" x="${x}" y="154" font-size="${o.big?15:12}" font-weight="800" fill="${o.big?'var(--red2)':col}" text-anchor="middle" font-family="Inter,sans-serif">${esc(n.lab)}</text>`;
+  if(o.hit)s+=`<rect class="hit" data-i="${i}" x="${x-sp/2}" y="0" width="${sp}" height="160" fill="transparent"/>`});
  return s+'</svg>'}
 function where(n){const m=nMidi(n)-12,out=[];OPENMIDI.forEach((om,i)=>{const f=m-om;if(f>=0&&f<=5)out.push({s:i,f})});return out}
 function fretboard(pos){const X=f=>18+f*56,Y=s=>12+(5-s)*14;let s=`<svg viewBox="0 0 320 96" aria-hidden="true">`;
@@ -612,7 +618,7 @@ function keyboard(n){const o0=Math.max(1,n.o-(n.l<3?1:0)),W=22,whites=[],blacks=
 const posText=p=>p.map(x=>`string ${6-x.s} (${['low E','A','D','G','B','high E'][x.s]}) ${x.f?'fret '+x.f:'open'}`).join(', or ');
 const inst=()=>$('#qInst').value;
 const LESSONS_G=[
-['1. The staff',`<p>Music is written on a <b>staff</b>: five lines with four spaces between them. Each line and each space is one note. The higher a note sits, the higher it sounds.</p><p>The curly sign at the start is the <b>treble clef</b>. Guitar music always uses it. (Guitar actually sounds one octave lower than written, but you don't need to think about that. Just read and play.)</p>`,()=>staff(['E4','F4','G4','A4','B4','C5','D5','E5','F5'].map(NT),{sp:36})],
+['1. The staff',`<p>Music is written on a <b>staff</b>: five lines with four spaces between them. Each line and each space is one note. The higher a note sits, the higher it sounds.</p><p>The curly sign at the start is the <b>treble clef</b>. Guitar music always uses it. (Guitar actually sounds one octave lower than written, but you don't need to think about that. Just read and play.)</p>`,()=>staff(['E4','F4','G4','A4','B4','C5','D5','E5','F5'].map(s=>({...NT(s),lab:s[0]})),{sp:36})],
 ['2. Lines and spaces',`<p>The notes on the <b>lines</b>, bottom to top, are <b>E G B D F</b>: "Every Good Boy Does Fine".</p><p>The notes in the <b>spaces</b>, bottom to top, spell <b>F A C E</b>.</p><p>Note names only use the letters A to G, then repeat. Going up one line or space moves one letter forward.</p>`,()=>staff(['E4','G4','B4','D5','F5'].map(s=>({...NT(s),lab:s[0]}))) + staff(['F4','A4','C5','E5'].map(s=>({...NT(s),lab:s[0]})))],
 ['3. Below the staff: ledger lines',`<p>Low notes go below the staff on short extra lines called <b>ledger lines</b>. Keep counting down the alphabet: under the bottom line E comes D, then C on the first ledger line, then B, A, G, F, and the low E on three ledger lines.</p><p>That's the useful part for guitar: these are your <b>open strings</b>. Learn these six shapes first.</p>`,()=>staff([['E3','6 low E'],['A3','5 A'],['D4','4 D'],['G4','3 G'],['B4','2 B'],['E5','1 high E']].map(([s,l])=>({...NT(s),lab:l.split(' ')[0]})),{sp:52})+'<p class="small mut">Numbers are string numbers: 6 is the thick low E, 1 is the thin high E.</p>'],
 ['4. Sharps, flats and naturals',`<p>A <b>sharp ♯</b> raises a note by one fret. A <b>flat ♭</b> lowers it by one fret. So F♯ is one fret above F, and B♭ is one fret below B.</p><p>A <b>natural ♮</b> cancels a sharp or flat. Sharps or flats placed right after the clef are the <b>key signature</b>: they apply to that note everywhere in the piece unless cancelled.</p>`,()=>staff([{...NT('F4'),lab:'F'},{...NT('F#4'),lab:'F♯'},{...NT('B4'),lab:'B'},{...NT('Bb4'),lab:'B♭'}],{sp:56})],
@@ -620,7 +626,7 @@ const LESSONS_G=[
 ['6. Notation vs tab',`<p><b>Tab</b> shows <i>where</i> to put your fingers (string and fret) but not how long notes last. <b>Notation</b> shows <i>which note</i> and <i>how long</i>. Many songbooks show both stacked together. Read the rhythm from the notes and the position from the tab.</p><p>Tip: 5 minutes of the quiz a day beats one long session. Say the note name out loud as you play it.</p>`,()=>''],
 ];
 const LESSONS_P=[
-['1. The staff',`<p>Music is written on a <b>staff</b>: five lines with four spaces between them. Each line and each space is one note. The higher a note sits, the higher it sounds.</p><p>Piano uses two staffs joined together, called the <b>grand staff</b>. The top one has the <b>treble clef</b> and is usually for your right hand. The bottom one has the <b>bass clef</b> and is usually for your left hand.</p>`,()=>staff(['E4','F4','G4','A4','B4','C5','D5','E5','F5'].map(NT),{sp:36})+staff(['b:G2','b:A2','b:B2','b:C3','b:D3','b:E3','b:F3','b:G3','b:A3'].map(NT),{sp:36,cl:'b'})],
+['1. The staff',`<p>Music is written on a <b>staff</b>: five lines with four spaces between them. Each line and each space is one note. The higher a note sits, the higher it sounds.</p><p>Piano uses two staffs joined together, called the <b>grand staff</b>. The top one has the <b>treble clef</b> and is usually for your right hand. The bottom one has the <b>bass clef</b> and is usually for your left hand.</p>`,()=>staff(['E4','F4','G4','A4','B4','C5','D5','E5','F5'].map(s=>({...NT(s),lab:s[0]})),{sp:36})+staff(['b:G2','b:A2','b:B2','b:C3','b:D3','b:E3','b:F3','b:G3','b:A3'].map(s=>({...NT(s),lab:s[2]})),{sp:36,cl:'b'})],
 ['2. Treble clef notes',`<p>Treble clef <b>lines</b>, bottom to top: <b>E G B D F</b>, "Every Good Boy Does Fine". <b>Spaces</b>: <b>F A C E</b>.</p><p>Note names use the letters A to G, then repeat. Each step up a line or space moves one letter forward, which is one white key to the right on the piano.</p>`,()=>staff(['E4','G4','B4','D5','F5'].map(s=>({...NT(s),lab:s[0]})))+staff(['F4','A4','C5','E5'].map(s=>({...NT(s),lab:s[0]})))],
 ['3. Bass clef notes',`<p>Bass clef <b>lines</b>, bottom to top: <b>G B D F A</b>, "Good Boys Do Fine Always". <b>Spaces</b>: <b>A C E G</b>, "All Cows Eat Grass".</p><p>The two dots of the bass clef sit around the F line, which is why it's also called the F clef.</p>`,()=>staff(['b:G2','b:B2','b:D3','b:F3','b:A3'].map(s=>({...NT(s),lab:s[2]})),{cl:'b'})+staff(['b:A2','b:C3','b:E3','b:G3'].map(s=>({...NT(s),lab:s[2]})),{cl:'b'})],
 ['4. Middle C and ledger lines',`<p>Notes above or below a staff go on short extra lines called <b>ledger lines</b>. <b>Middle C</b> sits on one ledger line: just below the treble staff, or just above the bass staff. It's the same key either way, the C near the middle of the piano.</p><p>Use middle C as your landmark and count up or down from it.</p>`,()=>staff([{...NT('C4'),lab:'C'},{...NT('D4'),lab:'D'},{...NT('A5'),lab:'A'},{...NT('C6'),lab:'C'}],{sp:52})+staff([{...NT('b:C4'),lab:'C'},{...NT('b:B3'),lab:'B'},{...NT('b:F2'),lab:'F'},{...NT('b:E2'),lab:'E'}],{sp:52,cl:'b'})],
@@ -645,7 +651,7 @@ function nextQ(){const pool=LVL()[$('#qLvl').value];let s;do s=pool[Math.floor(M
 function qResult(ok,msg){qLock=true;qStreak=ok?qStreak+1:0;$('#qStreak').textContent=qStreak;const best=store.get('gp.qbest',0);if(qStreak>best){store.set('gp.qbest',qStreak);$('#qBest').textContent=qStreak}
  $('#qRes').textContent=msg;$('#qRes').style.color=ok?'var(--ok)':'var(--bad)';
  $('#qStaff').innerHTML=staff([{...qNote,col:ok?'var(--ok)':'var(--bad)',lab:nName(qNote)}],{cl:qNote.cl});
- if(inst()=='p')$('#qWhere').innerHTML=`<div>On piano:${nMidi(qNote)==60?' middle C':''}</div><div class="fb">${keyboard(qNote)}</div>`;
+ if(inst()=='p')$('#qWhere').innerHTML=nMidi(qNote)==60?'<div>That\'s middle C.</div>':'';
  else{const p=where(qNote);$('#qWhere').innerHTML=`<div>On guitar: ${posText(p)}</div><div class="fb">${fretboard(p)}</div>`}
  setTimeout(nextQ,ok?1400:2600)}
 $('#qBtns').addEventListener('click',e=>{const b=e.target.closest('[data-n]');if(!b||qLock||qMode!='tap')return;const ok=nameToPc(b.dataset.n)==pcOf(qNote);
@@ -663,7 +669,19 @@ async function startRead(){if(!await startMic($('#eRead')))return;qOn=true;$('#q
 function stopRead(){if(!qOn)return;qOn=false;unlisten();$('#qListen').textContent='Listen';$('#qListen').classList.remove('on')}
 $('#qListen').onclick=()=>qOn?stopRead():startRead();
 $('#qInst').onchange=()=>{store.set('gp.inst',inst());fillLvl();renderLessons();qStreak=0;$('#qStreak').textContent=0;qNote=null;nextQ()};
-function renderRead(){if(!$('#qLvl').options.length){$('#qInst').value=store.get('gp.inst','p');fillLvl()}if(!$('#lessons').innerHTML)renderLessons();$('#qBest').textContent=store.get('gp.qbest',0);if(!qNote)nextQ()}
+const RANGE={t:[30,42],b:[18,30]};// diatonic numbers: treble D4(29)..A5, bass F2..C4 roughly
+function melody(cl){const [lo,hi]=RANGE[cl];let d=lo+Math.floor(Math.random()*(hi-lo)),out=[];
+ for(let i=0;i<8;i++){out.push(d);const jump=[-2,-1,-1,1,1,2,0,3,-3][Math.floor(Math.random()*9)];d=Math.max(lo-1,Math.min(hi,d+jump))}
+ return out.map(d=>{const n={l:d%7,o:Math.floor(d/7),a:0};return{...n,lab:LET[n.l]}})}
+let mLabels=true;
+function newMelody(){const c=$('#mClef').value,o={sp:40,big:1,hit:1};
+ if(c=='g')$('#mStaff').innerHTML=staff(melody('t'),o)+staff(melody('b'),{...o,cl:'b'});
+ else $('#mStaff').innerHTML=staff(melody(c),{...o,cl:c});
+ $('#mStaff').classList.toggle('hide',!mLabels)}
+$('#mNew').onclick=newMelody;$('#mClef').onchange=newMelody;
+$('#mLab').onclick=()=>{mLabels=!mLabels;$('#mLab').textContent='Letters: '+(mLabels?'on':'off');$('#mLab').classList.toggle('on',mLabels);newMelody()};
+$('#mStaff').addEventListener('click',e=>{const r=e.target.closest('rect.hit');if(!r)return;const svg=r.closest('svg');const t=svg.querySelector(`.lab[data-i="${r.dataset.i}"]`);if(t)t.classList.toggle('show')});
+function renderRead(){if(!$('#mStaff').innerHTML){$('#mClef').value=store.get('gp.inst','p')=='p'?'g':'t';newMelody()}if(!$('#qLvl').options.length){$('#qInst').value=store.get('gp.inst','p');fillLvl()}if(!$('#lessons').innerHTML)renderLessons();$('#qBest').textContent=store.get('gp.qbest',0);if(!qNote)nextQ()}
 renderSong();
 }
 </script>
