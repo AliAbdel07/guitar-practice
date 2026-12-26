@@ -53,15 +53,15 @@ function saShow(){const e=saSeq[saPos];if(!e)return;api.tickPosition=e.t;
  setTimeout(()=>{const c=document.querySelector('.at-cursor-beat');if(c){const r=c.getBoundingClientRect();if(r.top<120||r.bottom>innerHeight-60)c.scrollIntoView({block:'center',behavior:'smooth'})}},60);
  $('#shScore').textContent=`Note ${saPos+1} of ${saSeq.length}. ${saRight} right, ${saWrong} wrong`}
 function saTick(){const now=performance.now(),dt=now-saLast;saLast=now;const e=saSeq[saPos];if(!e)return;
- if(shBarPlay){level();chroma();hearReset();$('#shAS').textContent='Listen to the bar, then play it';$('#shAS').className='stat';return}
+ if(shBarPlay){level();chroma();hearReset();readout($('#shAS'),'Listen to the bar, then play it','');return}
  if(saCool>0){saCool-=dt;level();chroma();return}
  const r=hearCheck(e.m,dt,saSeq[saPos-1]?saSeq[saPos-1].m:[]),names=e.m.map(midiName).join(' + ');
- if(r.st=='quiet'){$('#shAS').textContent=silent>3000?'No sound from the mic':`Play ${names}`;$('#shAS').className='stat';return}
+ if(r.st=='quiet'){readout($('#shAS'),silent>3000?'No sound from the mic':`Play ${names}`,'');return}
  if(r.st=='ok'){saRight++;saFlag=false;saPos++;hearReset();const nx=saSeq[saPos];
-  if(!nx){$('#shAS').textContent=`Finished! ${saRight} right, ${saWrong} wrong.`;$('#shAS').className='stat ok';stopAlongS(true);return}
-  saCool=nx.m.join()==e.m.join()?450:120;$('#shAS').textContent=r.oct?`Right note, but ${r.oct} than written`:'Yes!';$('#shAS').className='stat ok';saShow()}
+  if(!nx){readout($('#shAS'),`Finished! ${saRight} right, ${saWrong} wrong.`,'ok');stopAlongS(true);return}
+  saCool=nx.m.join()==e.m.join()?450:120;readout($('#shAS'),r.oct?`Right note, but ${r.oct} than written`:'Yes!','ok');saShow()}
  else if(r.st=='wrong'){if(!saFlag){saWrong++;saFlag=true}
-  $('#shAS').textContent=r.heard!=null?`You played ${midiName(r.heard)}. Expected ${names}`:`Missing ${r.miss.map(p=>NAMES[p]).join(', ')}. Expected ${names}`;$('#shAS').className='stat bad';hWrong=-500;saShow()}}
+  readout($('#shAS'),r.heard!=null?`You played ${midiName(r.heard)}. Expected ${names}`:`Missing ${r.miss.map(p=>NAMES[p]).join(', ')}. Expected ${names}`,'bad');hWrong=-500;saShow()}}
 async function startAlongS(){if(!api||!api.score)return;api.stop();saSeq=buildSeq();if(!saSeq.length){shSay('No notes found to play along with.');return}
  if(!await startMic($('#eSheet')))return;saOn=true;saPos=0;saRight=0;saWrong=0;saFlag=false;hearReset();saLast=performance.now();
  $('#shAlongBox').style.display='';$('#shAlong').textContent='Stop play along';$('#shAlong').classList.add('on');saShow();listen(saTick)}

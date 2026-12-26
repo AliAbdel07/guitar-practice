@@ -11,7 +11,7 @@ function openPlayer(id){const i=id[0],Ls=allLessons(i),L=Ls.find(x=>x.id==id);if
 function plReset(){pl.groups.forEach(g=>{g.st=0;g.wrong=false;g.demo=false});pl.pos=-1;pl.idx=0;pl.right=0;pl.seen=0;pl.got.clear();pl.bad={};pl.hits=[];plHear0();$('#plDone').hidden=true;plTarget()}
 function plHear0(){hearReset();pl.after=performance.now();pl.trough=1;pl.ok=0;pl.last2=null}
 function closePlayer(){if(!pl)return;cancelAnimationFrame(pl.raf);unlisten();stayAwake(false);const b=pl.back;pl=null;$('#player').hidden=true;document.body.classList.remove('busy','modal');flushPrac();if(view=='learn')renderPath();if(view=='today')renderToday();if(b&&b.isConnected)b.focus({preventScroll:true});else{const n=document.querySelector('.les.nx');if(n)n.focus({preventScroll:true})}}
-const plSay=(t,c='')=>{const e=$('#plS');if(e.textContent!=t)e.textContent=t;e.className='stat '+c};
+const plSay=(t,c='',now=c!='bad')=>readout($('#plS'),t,c,now);
 function plUI(){const on=pl.state=='play',dm=pl.state=='demo';$('#plGo').textContent=on?'Pause':pl.state=='pause'?'Carry on':'Start';$('#plDemo').textContent=dm?'Stop':'Show me';
  $('#plMode').querySelectorAll('button').forEach(b=>{b.classList.toggle('on',b.dataset.m==pl.mode);b.setAttribute('aria-pressed',b.dataset.m==pl.mode)});$('#plSp').textContent=Math.round(pl.speed*100)+'%';
  $('#plLab').hidden=pl.i=='g';$('#plLab').classList.toggle('on',pl.letters);$('#plLab').setAttribute('aria-pressed',pl.letters);$('#plSkip').style.visibility=on&&pl.mode=='wait'?'':'hidden';
@@ -28,7 +28,7 @@ function plHit(g,ok=true){g.st=ok?1:2;pl.seen++;if(ok&&!g.wrong)pl.right++;
  if(ok){pl.hits.push({g,at:performance.now()});plSay(g.wrong?'Got it':['Yes','Good','Nice','That’s it'][pl.seen%4],'ok')}
  if(!ok||g.wrong)(g.chord?[g.chord]:g.notes.map(n=>LET[n.l]+(n.a>0?'♯':n.a<0?'♭':''))).forEach(k=>pl.bad[k]=(pl.bad[k]||0)+1);
  while(pl.idx<pl.groups.length&&pl.groups[pl.idx].st)pl.idx++;pl.got.clear();plHear0();plTarget()}
-function plWrong(g,txt){g.wrong=true;pl.flash=performance.now();plSay(txt,'bad')}
+function plWrong(g,txt){g.wrong=true;plSay(txt,'bad')}
 const gName=g=>g.chord||g.notes.map(n=>LET[n.l]+(n.a>0?'♯':n.a<0?'♭':'')).join(' + ');
 /* keys tapped on screen or played on a connected keyboard */
 function plInput(m){if(!pl||pl.state!='play')return;practised(600);const g=pending();if(!g)return;if(pl.mode=='time'&&Math.abs(g.t-pl.pos)/plBps()>.35)return;
@@ -53,7 +53,7 @@ function plTick(now){if(!pl)return;const dt=Math.min(100,now-pl.last);pl.last=no
   else{pl.pos+=v;const c=Math.floor(pl.pos+pl.L.bt);if(pl.pos<0&&c!=pl.cnt){pl.cnt=c;if(ac)click(ac.currentTime+.01,c==0);plSay(String(c+1))}
    while(pending()&&(pl.pos-pending().t)/plBps()>.4){const m=pending();plHit(m,false);plSay(`Missed ${gName(m)}`,'bad')}
    if(pl.pos>=pl.len)return plFinish()}
-  if(silent>3000&&stream)plSay('No sound is reaching the app from the mic','bad')}
+  if(silent>3000&&stream)plSay('No sound is reaching the app from the mic','',false)}
  else if(st=='demo'){pl.pos+=plBps()*dt/1000;for(const g of pl.groups)if(!g.demo&&g.t<=pl.pos){g.demo=true;g.st=1;pl.hits.push({g,at:now});if(g.chord)strumTone(g.chord,false,ac.currentTime+.005,.3);else g.notes.forEach(n=>tone(n.m,{inst:pl.i,dur:n.d/plBps(),vel:.45}));pl.idx=pl.groups.indexOf(g)+1;plTarget(g)}
   if(pl.pos>=pl.len){pl.state='ready';plReset();plUI();plSay('Your turn. Press Start')}}
  plDraw(now);$('#plBar').style.width=Math.max(0,Math.min(100,pl.pos/pl.len*100))+'%';pl.raf=requestAnimationFrame(plTick)}

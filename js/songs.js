@@ -116,17 +116,18 @@ function markFollow(scroll=true){
  $('#fCur').innerHTML=seq[fi]?svgChord(seq[fi],{cls:'big'}):'';$('#fNext').innerHTML=seq[fi+1]?svgChord(seq[fi+1],{cls:'next'}):'<div class="dg next mut small">end</div>'}
 function openFollow(){if(!seq.length)return;follow=true;document.body.classList.add('busy');stopScroll();$('#follow').classList.add('on');$('#bFollow').classList.add('on');markFollow();startFollowMic()}
 function closeFollow(){if(follow)document.body.classList.remove('busy');follow=false;$('#follow').classList.remove('on');$('#bFollow').classList.remove('on');stopFollowMic();document.querySelectorAll('#sheet .ch').forEach(e=>e.classList.remove('cur','done'))}
-async function startFollowMic(){const ok=await startMic($('#eSong'));if(!ok){$('#fStat').textContent='Mic off. Tap Next as you change chords.';$('#fStat').className='stat';return}
+async function startFollowMic(){const ok=await startMic($('#eSong'));if(!ok){readout($('#fStat'),'Mic off. Tap Next as you change chords.','',true);return}
  fListen=true;$('#fMic').textContent='Stop listening';hold=0;cool=0;lastT=performance.now();listen(followTick)}
 function stopFollowMic(){fListen=false;$('#fMic').textContent='Listen';unlisten()}
-function go(i){fi=Math.max(0,Math.min(seq.length-1,i));hold=0;markFollow()}
+let fAt=0;function go(i){fAt=performance.now();fi=Math.max(0,Math.min(seq.length-1,i));hold=0;markFollow()}
 function followTick(){const now=performance.now(),dt=now-lastT;lastT=now;const name=seq[fi];if(!name)return;
- const lv=level();if(!isPlaying(lv)){$('#fStat').textContent=silent>3000?DEAD:`Strum ${name}`+(cur().capo?` (capo ${cur().capo})`:'');$('#fStat').className='stat';$('#fMet').style.width='0';hold=0;chroma();return}
- const cap=cur().capo||0,j=judge(name,cap);$('#fMet').style.width=Math.round(Math.min(1,j.inr/.5)*100)+'%';if(cool>0){cool-=dt;return}
- if(j.ok){fBad=0;hold+=dt;$('#fStat').textContent=`${name} sounds good`;$('#fStat').className='stat ok';
-  if(hold>150){if(fi>=seq.length-1){$('#fStat').textContent='Song finished, nice work!';stopFollowMic();return}
+ const lv=level();if(!isPlaying(lv)){readout($('#fStat'),silent>3000?DEAD:`Strum ${name}`+(cur().capo?` (capo ${cur().capo})`:''));glide($('#fMet'),0);hold=0;fBad=0;chroma();return}
+ const cap=cur().capo||0,j=judge(name,cap);glide($('#fMet'),Math.min(1,j.inr/.5));if(cool>0){cool-=dt;return}
+ if(j.ok){fBad=0;hold+=dt;readout($('#fStat'),`${name} sounds good`,'ok');
+  if(hold>150){if(fi>=seq.length-1){readout($('#fStat'),'Song finished, nice work!','ok');stopFollowMic();return}
    const same=seq[fi+1]==name;go(fi+1);cool=same?1100:350}}
- else{hold=0;fBad+=dt;if(fBad<300)return;const h=hints(name,j,cap);$('#fStat').textContent=h.out[0]||`Listening for ${name}`;$('#fStat').className='stat bad'}}
+ else if(struckAt<fAt+60){hold=0;fBad=0;readout($('#fStat'),`Now ${name}`)}/* the last chord is still ringing */
+ else{hold=0;fBad+=dt;if(fBad<500)return;const h=hints(name,j,cap);readout($('#fStat'),h.out[0]||`Listening for ${name}`,'bad')}}
 $('#bFollow').onclick=()=>follow?closeFollow():openFollow();
 $('#fClose').onclick=closeFollow;$('#fNx').onclick=()=>go(fi+1);$('#fPrev').onclick=()=>go(fi-1);
 $('#fMic').onclick=()=>fListen?stopFollowMic():startFollowMic();
