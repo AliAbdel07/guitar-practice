@@ -124,7 +124,7 @@ svg .lb{fill:currentColor;font:600 7px Inter,sans-serif}
 <main>
 
 <section class="v on" id="v-song">
- <div class="songhead"><h2 id="sTitle"></h2><span class="mut" id="sMeta"></span></div>
+ <div class="songhead"><h2 id="sTitle"></h2><span class="mut" id="sMeta"></span></div><div class="small mut" id="sCred"></div>
  <div class="strip" id="strip"></div>
  <div class="bar">
   <button class="btn pri" id="bFollow">Play along</button>
@@ -147,6 +147,13 @@ svg .lb{fill:currentColor;font:600 7px Inter,sans-serif}
 <section class="v" id="v-edit">
  <div class="form">
   <h2 id="eHead">Add a song</h2>
+  <details class="panel" id="imp" open><summary><b>Import from a website</b></summary>
+   <p class="small mut">Paste the song's link, then open the page, select all of its text, copy it and paste it below. The app picks out the title, artist, capo, tempo, chords and lyrics, and keeps the source and credits with the song. Imported songs stay on this device only.</p>
+   <label>Link<input type="text" id="fUrl" inputmode="url" placeholder="https://..."></label>
+   <label>Page text<textarea id="fPaste" style="min-height:22vh" placeholder="Paste the whole page here"></textarea></label>
+   <div class="ctl"><button class="btn pri" id="fDetect">Detect song</button><span class="small" id="fDet"></span></div>
+  </details>
+  <label>Source and credits<input type="text" id="fCred" placeholder="Filled in by import, or type your own"></label>
   <div class="two"><label>Title<input type="text" id="fT"></label><label>Artist<input type="text" id="fA"></label></div>
   <div class="two"><label>Capo<input type="number" id="fC" min="0" max="12" value="0"></label><label>BPM<input type="number" id="fB" min="30" max="240" value="80"></label><label>Beats per bar<select id="fM"><option>3</option><option selected>4</option><option>6</option></select></label></div>
   <label>Chords and lyrics<textarea id="fBody" spellcheck="false" placeholder="[Verse]
@@ -378,6 +385,7 @@ let seq=[],fi=0;
 function chordsOf(s){const set=[];for(const r of parseSong(s.body))if(r.t=='pair')for(const g of r.segs)if(g.c){const c=clean(g.c);if(parseChord(c)){const n=tr(c,s.tr||0);if(!set.includes(n))set.push(n)}}return set}
 function renderSong(){
  const s=cur();$('#sTitle').textContent=s.title||'Untitled';
+ {const c=$('#sCred');c.textContent=s.cred||'';if(/^https:\/\//.test(s.src||'')){const a=document.createElement('a');a.href=s.src;a.target='_blank';a.rel='noopener';a.textContent=s.cred?' · view original':'Original source';a.style.color='var(--red2)';c.appendChild(a)}}
  $('#sMeta').textContent=[s.artist,s.capo?'Capo '+s.capo:'',s.beats?s.beats+' beats per bar':''].filter(Boolean).join(' · ');
  $('#tVal').textContent=(s.tr>0?'+':'')+(s.tr||0);$('#bpm').value=s.bpm||80;
  seq=[];let h='';
@@ -410,12 +418,37 @@ $('#q').addEventListener('input',renderLib);
 
 /* editor */
 let editId=null,delArm=false;
-function openEdit(id){editId=id;delArm=false;const s=id?songs.find(x=>x.id==id):{title:'',artist:'',capo:0,bpm:80,beats:4,body:''};
+function openEdit(id){editId=id;delArm=false;const s=id?songs.find(x=>x.id==id):{title:'',artist:'',capo:0,bpm:80,beats:4,body:'',src:'',cred:''};$('#fUrl').value=s.src||'';$('#fCred').value=s.cred||'';$('#fPaste').value='';$('#fDet').textContent='';$('#imp').open=!id;
  $('#eHead').textContent=id?'Edit song':'Add a song';$('#fT').value=s.title;$('#fA').value=s.artist;$('#fC').value=s.capo||0;$('#fB').value=s.bpm||80;$('#fM').value=String(s.beats||4);$('#fBody').value=s.body;
  $('#fDel').style.display=id?'':'none';$('#fDel').textContent='Delete song';show('edit')}
+/* import from pasted web page */
+const FOOT=/^(last update|rating|print|create correction|strumming pattern|related tabs|please,? rate|x|comments?|\d+ comments?|report bad tab|welcome offer|get effects|scan to play|share|tonebridge)\b/i;
+const JUNK=/^(autoscroll|speed:|transpose|simplify|download pdf|save|edit|open official|backing track|check out the tab|official version|tuning:|key:|capo:|\d+(st|nd|rd|th) fret|standard tuning|author:|difficulty:|[\d,]+ views)/i;
+const tcase=t=>t.replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+function importPage(url,txt){const L=txt.replace(/\r/g,'').split('\n'),all=L.join('\n'),r={};
+ let host='';try{host=new URL(url).hostname.replace(/^www\.|^tabs\./,'')}catch(e){}
+ const site=/ultimate-guitar/.test(host)?'Ultimate Guitar':/songsterr/.test(host)?'Songsterr':/e-chords/.test(host)?'E-Chords':/azchords/.test(host)?'AZ Chords':/chordify/.test(host)?'Chordify':host;
+ for(const l of L.slice(0,40)){const m=/^\s*(.+?)\s+(?:chords|tabs?|ukulele chords|bass tabs?)\s*(?:\(ver\.? ?\d+\))?\s+by\s+(.+?)\s*(?:@.*)?$/i.exec(l);if(m){r.title=tcase(m[1].toLowerCase()).replace(/\b(Of|The|A|An|And|In|On|To)\b/g,(w,_,i)=>i?w.toLowerCase():w);r.artist=m[2].trim();break}}
+ if(!r.title){const m=/\/tab\/([^/]+)\/([^/?#]+?)-(?:chords|tabs?|ukulele)/i.exec(url);if(m){r.artist=tcase(m[1]);r.title=tcase(m[2])}}
+ const cap=/capo:?\s*(\d{1,2})/i.exec(all);if(cap)r.capo=+cap[1];
+ const bpm=/(\d{2,3})\s*bpm/i.exec(all);if(bpm)r.bpm=+bpm[1];
+ const au=/author:\s*([^\s\[]+)/i.exec(all);
+ let a=L.findIndex(l=>isChordLine(l)||HEAD.test(l)||/\[[A-G][^\]\s]{0,8}\]/.test(l));
+ if(a<0)return null;let b=L.length;
+ for(let i=a;i<L.length;i++){const t=L[i].trim();if(FOOT.test(t)){b=i;break}
+  if(i+2<L.length&&[0,1,2].every(k=>/^\S+$/.test(L[i+k].trim())&&parseChord(L[i+k].trim()))&&!L[i-1]?.trim()){b=i;break}}
+ const body=L.slice(a,b).filter(l=>!JUNK.test(l.trim())).join('\n').replace(/\n{3,}/g,'\n\n').replace(/\s+$/,'').replace(/^(\s*\n)+/,'');
+ r.body=body;r.src=url;
+ r.cred=[site&&('From '+site),au&&('transcribed by '+au[1]),r.artist&&('song by '+r.artist+'; lyrics and music © their owners')].filter(Boolean).join(', ');
+ return r}
+$('#fDetect').onclick=()=>{const r=importPage($('#fUrl').value.trim(),$('#fPaste').value);
+ if(!r||!r.body){$('#fDet').textContent='No chords found in that text. Make sure you copied the whole page.';return}
+ if(r.title)$('#fT').value=r.title;if(r.artist)$('#fA').value=r.artist;if(r.capo!=null)$('#fC').value=r.capo;if(r.bpm)$('#fB').value=r.bpm;
+ $('#fBody').value=r.body;$('#fCred').value=r.cred;const n=r.body.split('\n').length;
+ $('#fDet').textContent=`Found ${r.title?'"'+r.title+'"':'a song'}${r.artist?' by '+r.artist:''}, ${n} lines${r.capo?', capo '+r.capo:''}. Check it below, then Save.`;$('#imp').open=false};
 $('#bNew').onclick=()=>openEdit(null);$('#bEdit').onclick=()=>openEdit(curId);
 $('#fCancel').onclick=()=>show(editId?'song':'lib');
-$('#fSave').onclick=()=>{const d={title:$('#fT').value.trim()||'Untitled',artist:$('#fA').value.trim(),capo:+$('#fC').value||0,bpm:+$('#fB').value||80,beats:+$('#fM').value||4,body:$('#fBody').value};
+$('#fSave').onclick=()=>{const d={title:$('#fT').value.trim()||'Untitled',artist:$('#fA').value.trim(),capo:+$('#fC').value||0,bpm:+$('#fB').value||80,beats:+$('#fM').value||4,body:$('#fBody').value,src:$('#fUrl').value.trim(),cred:$('#fCred').value.trim()};
  if(editId)Object.assign(songs.find(x=>x.id==editId),d);else{const id='u'+Date.now();songs.push({id,tr:0,...d});editId=id}
  curId=editId;fi=0;save();show('song')};
 $('#fDel').onclick=()=>{if(!delArm){delArm=true;$('#fDel').textContent='Tap again to delete';return}
@@ -718,7 +751,7 @@ async function initSheet(){if(api)return;shSay('Loading the music engine…');
  if(!$('#shView').dataset.set){$('#shView').value=store.get('gp.inst','p')=='p'?'Score':'Default';$('#shView').dataset.set=1}
  api=new alphaTab.AlphaTabApi($('#at'),{core:{fontDirectory:ATCDN+'font/'},display:{staveProfile:alphaTab.StaveProfile[$('#shView').value],scale:innerWidth<600?.75:1},
   player:{enablePlayer:true,enableCursor:true,enableUserInteraction:true,soundFont:ATCDN+'soundfont/sonivox.sf2',scrollOffsetY:-140}});
- api.scoreLoaded.on(sc=>{shTitle=[sc.title,sc.artist].filter(Boolean).join(' · ');shSay(shTitle||'Loaded');
+ api.scoreLoaded.on(sc=>{shTitle=[sc.title,sc.artist,sc.copyright&&('© '+sc.copyright.replace(/^©\s*/,'')),sc.tab&&('transcribed by '+sc.tab)].filter(Boolean).join(' · ');shSay(shTitle||'Loaded');
   $('#shTrack').innerHTML=sc.tracks.map((t,i)=>`<option value="${i}">${esc(t.name||'Part '+(i+1))}</option>`).join('');$('#shTrack').style.display=sc.tracks.length>1?'':'none'});
  api.soundFontLoad.on(e=>{if(e.total)shSay(`Loading instrument sounds… ${Math.round(e.loaded/e.total*100)}%`)});
  api.playerReady.on(()=>{$('#shPlay').disabled=false;$('#shStop').disabled=false;shSay(shTitle||'Ready')});
