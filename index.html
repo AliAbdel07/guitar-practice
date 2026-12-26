@@ -114,11 +114,13 @@ svg .lb{fill:currentColor;font:600 7px Inter,sans-serif}
 .lesson p{max-width:68ch;margin:6px 0}
 .lsvg{margin:10px 0}
 .fb svg{width:100%;max-width:360px;height:auto;color:var(--ink)}
+.sheetwrap{background:#fff;color:#111;border-radius:12px;padding:8px;margin-top:10px;overflow:hidden;min-height:200px}
+.at-cursor-bar{background:rgba(255,210,63,.25)}.at-cursor-beat{background:#d93a26;width:3px}.at-highlight *{fill:#d93a26;stroke:#d93a26}.at-selection div{background:rgba(217,58,38,.15)}
 @media(max-width:600px){.fw{grid-template-columns:auto minmax(0,1fr)}.fw .dg.next{display:none}.dg.big{width:120px}.dg.big svg{width:120px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 </style></head><body>
 <header><div class="hw"><h1>Guitar practice</h1>
-<nav id="nav"><button data-v="song" class="on">Song</button><button data-v="lib">Songs</button><button data-v="tune">Tuner</button><button data-v="prac">Practice</button><button data-v="read">Read music</button></nav></div></header>
+<nav id="nav"><button data-v="song" class="on">Song</button><button data-v="lib">Songs</button><button data-v="tune">Tuner</button><button data-v="prac">Practice</button><button data-v="read">Read music</button><button data-v="sheet">Sheet music</button></nav></div></header>
 <main>
 
 <section class="v on" id="v-song">
@@ -216,6 +218,20 @@ Or inline like [G]this and [D]this"></textarea></label>
   </div>
  </div>
  <div id="lessons"></div>
+</section>
+<section class="v" id="v-sheet">
+ <div class="bar">
+  <label class="btn pri" for="shFile" tabindex="0">Open file</label><input type="file" id="shFile" accept=".gp,.gp3,.gp4,.gp5,.gpx,.musicxml,.xml,.mxl,.tex,.txt" style="display:none">
+  <button class="btn" id="shPlay" disabled>Play</button><button class="btn" id="shStop" disabled>Stop</button>
+  <span class="grp"><label for="shSpd">Speed</label><input type="range" id="shSpd" min="25" max="150" step="5" value="100"><b id="shSpdV">100%</b></span>
+  <button class="btn" id="shLoop">Loop</button><button class="btn" id="shMet">Click</button><button class="btn" id="shCount">Count-in</button>
+  <select id="shView" aria-label="View"><option value="Default">Notes and tab</option><option value="Score">Notes only</option><option value="Tab">Tab only</option></select>
+  <select id="shTrack" aria-label="Part" style="display:none"></select>
+  <button class="btn" id="shSample">Sample</button>
+ </div>
+ <div class="small mut" id="shStat">Tap Open file to load sheet music or tab.</div>
+ <div class="sheetwrap"><div id="at"></div></div>
+ <p class="small mut">Opens Guitar Pro (.gp, .gp5, .gpx), MusicXML (.musicxml, .mxl, exported from MuseScore and most notation apps) and alphaTex files. Tap a bar to start playing from there, and drag across bars to pick a section to loop. The last file you open is remembered on this device.</p>
 </section>
 </main>
 
@@ -386,8 +402,8 @@ let view='song';
 function show(v){view=v;document.querySelectorAll('.v').forEach(e=>e.classList.toggle('on',e.id=='v-'+v));
  document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.v==v||(v=='edit'&&b.dataset.v=='lib')));
  if(v!='song'){stopScroll();closeFollow()}
- if(v!='tune')stopTuner();if(v!='prac'){stopCheck();stopDrill()}if(v!='read')stopRead();
- if(v=='lib')renderLib();if(v=='song')renderSong();if(v=='prac')renderPrac();if(v=='read')renderRead();window.scrollTo(0,0)}
+ if(v!='tune')stopTuner();if(v!='prac'){stopCheck();stopDrill()}if(v!='read')stopRead();if(v!='sheet'&&api)api.pause();
+ if(v=='lib')renderLib();if(v=='song')renderSong();if(v=='prac')renderPrac();if(v=='read')renderRead();if(v=='sheet')initSheet();window.scrollTo(0,0)}
 $('#nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)show(b.dataset.v)});
 $('#lib').addEventListener('click',e=>{const b=e.target.closest('[data-song]');if(b){curId=b.dataset.song;fi=0;save();show('song')}});
 $('#q').addEventListener('input',renderLib);
@@ -682,6 +698,47 @@ $('#mNew').onclick=newMelody;$('#mClef').onchange=newMelody;
 $('#mLab').onclick=()=>{mLabels=!mLabels;$('#mLab').textContent='Letters: '+(mLabels?'on':'off');$('#mLab').classList.toggle('on',mLabels);newMelody()};
 $('#mStaff').addEventListener('click',e=>{const r=e.target.closest('rect.hit');if(!r)return;const svg=r.closest('svg');const t=svg.querySelector(`.lab[data-i="${r.dataset.i}"]`);if(t)t.classList.toggle('show')});
 function renderRead(){if(!$('#mStaff').innerHTML){$('#mClef').value=store.get('gp.inst','p')=='p'?'g':'t';newMelody()}if(!$('#qLvl').options.length){$('#qInst').value=store.get('gp.inst','p');fillLvl()}if(!$('#lessons').innerHTML)renderLessons();$('#qBest').textContent=store.get('gp.qbest',0);if(!qNote)nextQ()}
+/* ---------- sheet music (alphaTab) ---------- */
+const ATCDN='https://cdn.jsdelivr.net/npm/@coderline/alphatab@1.9.0/dist/';
+const ODE=`\\title "Ode to Joy"
+\\subtitle "Ludwig van Beethoven (public domain)"
+\\tempo 100
+.
+\\track "Melody"
+\\staff {score tabs}
+\\lyrics "E E F G G F E D C C D E E D D E E F G G F E D C C D E D C C"
+:4 0.1 0.1 1.1 3.1 | 3.1 1.1 0.1 3.2 | 1.2 1.2 3.2 0.1 | 0.1.4{d} 3.2.8 3.2.2 |
+0.1.4 0.1 1.1 3.1 | 3.1 1.1 0.1 3.2 | 1.2 1.2 3.2 0.1 | 3.2.4{d} 1.2.8 1.2.2`;
+let api=null,atP=null,shTitle='',shLoop=false,shMet=false,shCnt=false;
+function loadAT(){return atP||(atP=new Promise((res,rej)=>{const s=document.createElement('script');s.src=ATCDN+'alphaTab.min.js';s.onload=res;s.onerror=()=>{atP=null;rej()};document.head.appendChild(s)}))}
+const shSay=t=>$('#shStat').textContent=t;
+function shOpen(name,buf){if(/\.(tex|txt)$/i.test(name))api.tex(new TextDecoder().decode(buf));else api.load(new Uint8Array(buf))}
+async function initSheet(){if(api)return;shSay('Loading the music engine…');
+ try{await loadAT()}catch(e){shSay('Could not load the music engine. Check your internet connection and reopen this tab.');return}
+ if(!$('#shView').dataset.set){$('#shView').value=store.get('gp.inst','p')=='p'?'Score':'Default';$('#shView').dataset.set=1}
+ api=new alphaTab.AlphaTabApi($('#at'),{core:{fontDirectory:ATCDN+'font/'},display:{staveProfile:alphaTab.StaveProfile[$('#shView').value],scale:innerWidth<600?.75:1},
+  player:{enablePlayer:true,enableCursor:true,enableUserInteraction:true,soundFont:ATCDN+'soundfont/sonivox.sf2',scrollOffsetY:-140}});
+ api.scoreLoaded.on(sc=>{shTitle=[sc.title,sc.artist].filter(Boolean).join(' · ');shSay(shTitle||'Loaded');
+  $('#shTrack').innerHTML=sc.tracks.map((t,i)=>`<option value="${i}">${esc(t.name||'Part '+(i+1))}</option>`).join('');$('#shTrack').style.display=sc.tracks.length>1?'':'none'});
+ api.soundFontLoad.on(e=>{if(e.total)shSay(`Loading instrument sounds… ${Math.round(e.loaded/e.total*100)}%`)});
+ api.playerReady.on(()=>{$('#shPlay').disabled=false;$('#shStop').disabled=false;shSay(shTitle||'Ready')});
+ api.playerStateChanged.on(e=>{$('#shPlay').textContent=e.state==1?'Pause':'Play';$('#shPlay').classList.toggle('on',e.state==1)});
+ api.error.on(e=>shSay('Could not open that file. '+((e&&e.message)||'')));
+ const last=store.get('gp.sheet',null);
+ if(last&&last.d){try{const bin=atob(last.d),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);shOpen(last.n,u.buffer);return}catch(e){}}
+ api.tex(ODE)}
+$('#shFile').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;e.target.value='';if(!api)await initSheet();if(!api)return;
+ const buf=await f.arrayBuffer();shSay('Opening '+f.name+'…');shOpen(f.name,buf);
+ if(buf.byteLength<1500000){let b='';const u=new Uint8Array(buf);for(let i=0;i<u.length;i+=32768)b+=String.fromCharCode.apply(null,u.subarray(i,i+32768));store.set('gp.sheet',{n:f.name,d:btoa(b)})}});
+$('#shSample').onclick=()=>{if(!api)return;try{localStorage.removeItem('gp.sheet')}catch(e){}api.tex(ODE)};
+$('#shPlay').onclick=()=>api&&api.playPause();
+$('#shStop').onclick=()=>api&&api.stop();
+$('#shSpd').oninput=()=>{const v=+$('#shSpd').value;$('#shSpdV').textContent=v+'%';if(api)api.playbackSpeed=v/100};
+$('#shLoop').onclick=()=>{shLoop=!shLoop;$('#shLoop').classList.toggle('on',shLoop);if(api)api.isLooping=shLoop};
+$('#shMet').onclick=()=>{shMet=!shMet;$('#shMet').classList.toggle('on',shMet);if(api)api.metronomeVolume=shMet?1:0};
+$('#shCount').onclick=()=>{shCnt=!shCnt;$('#shCount').classList.toggle('on',shCnt);if(api)api.countInVolume=shCnt?1:0};
+$('#shView').onchange=()=>{if(!api)return;api.settings.display.staveProfile=alphaTab.StaveProfile[$('#shView').value];api.updateSettings();api.render()};
+$('#shTrack').onchange=()=>{if(api&&api.score)api.renderTracks([api.score.tracks[+$('#shTrack').value]])};
 renderSong();
 }
 </script>
