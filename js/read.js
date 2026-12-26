@@ -111,9 +111,11 @@ function hearCheck(exp,dt,prev=[],ring=[]){const lv=level();if(!isPlaying(lv)){c
   if((m-t)%12==0){hOk+=dt;hWrong=0;return hOk>50?{st:'ok',oct:m!=t?(m>t?'higher':'lower'):''}:{st:'listen'}}
   hOk=0;if(prev.some(x=>(x-m)%12==0))return{st:'listen'};hWrong+=dt;return hWrong>250?{st:'wrong',heard:m}:{st:'listen'}}
  const ch=chroma(),mx=Math.max(...ch)||1,n=[...ch].map(v=>v/mx),tot=n.reduce((a,b)=>a+b,0)||1,pcs=[...new Set(exp.map(m=>(m%12+12)%12))],all=[...new Set([...pcs,...ring.map(m=>(m%12+12)%12)])];
- const inr=all.reduce((a,p)=>a+n[p],0)/tot,miss=pcs.filter(p=>n[p]<.2);
- if(!miss.length&&inr>=.5){hOk+=dt;hWrong=0;return hOk>150?{st:'ok'}:{st:'listen'}}
- hOk=0;hWrong+=dt;return hWrong>450?{st:'wrong',miss}:{st:'listen'}}
+ /* a low piano string also sounds its own fifth and third, so those don't count against the player */
+ const own=new Set(all.flatMap(p=>[p,(p+7)%12,(p+4)%12])),inr=[...own].reduce((a,p)=>a+n[p],0)/tot,top=n.indexOf(1),miss=pcs.filter(p=>n[p]<.15);
+ const before=prev.map(m=>(m%12+12)%12),extra=[...Array(12).keys()].filter(p=>n[p]>.4&&!own.has(p)&&!before.includes(p)).sort((a,b)=>n[b]-n[a]);
+ if(!miss.length&&inr>=.6&&!extra.length&&(all.includes(top)||inr>.8)){hOk+=dt;hWrong=0;return hOk>120?{st:'ok'}:{st:'listen'}}
+ hOk=0;hWrong+=dt;return hWrong>650?{st:'wrong',miss,extra}:{st:'listen'}}
 const expMidi=n=>nMidi(n)-(inst()=='p'?0:12);
 function mTick(){const now=performance.now(),dt=now-mLast;mLast=now;const notes=mFlat(),cur=notes[mPos];if(!cur)return;
  if(mCool>0){mCool-=dt;level();chroma();return}

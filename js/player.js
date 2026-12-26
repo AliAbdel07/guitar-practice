@@ -34,19 +34,19 @@ const gName=g=>g.chord||g.notes.map(n=>LET[n.l]+(n.a>0?'♯':n.a<0?'♭':'')).jo
 function plInput(m){if(!pl||pl.state!='play')return;practised(600);const g=pending();if(!g)return;if(pl.mode=='time'&&Math.abs(g.t-pl.pos)/plBps()>.35)return;
  const pcs=g.notes.map(n=>n.m);if(!pcs.includes(m)){plWrong(g,`That was ${NAMES[m%12]}. This is ${gName(g)}`);return}
  pl.got.add(m);if(pcs.every(x=>pl.got.has(x)))plHit(g)}
-function plListen(dt,now){const lv=level();if(now-pl.after<130){chroma();pl.trough=Math.max(lv,.002);return}
+function plListen(dt,now){const lv=level();if(now-pl.after<130){chroma();pl.trough=Math.max(lv,QUIET*2);return}
  const g=pending();if(!g){chroma();return}
  const prev=pl.groups[pl.idx-1];
  /* a note that is still ringing doesn't count again: the level has to jump first */
- const fresh=lv>pl.trough*1.25+.0008;if(!fresh)pl.trough=Math.min(pl.trough,Math.max(lv,.0008));else pl.trough2=true;
+ const fresh=lv>pl.trough*1.15+QUIET*2;if(!fresh)pl.trough=Math.min(pl.trough,Math.max(lv,QUIET*2));
  const same=prev&&(g.chord?prev.chord==g.chord:!prev.chord&&g.notes.every(n=>prev.notes.some(p=>(p.m-n.m)%12==0)));
- if(fresh)pl.struck=true;if(same&&!pl.struck){chroma();return}
+ if(fresh)pl.struck=true;if((same||prev&&g.notes.length>1)&&!pl.struck){chroma();return}
  const inWin=pl.mode=='wait'||Math.abs(g.t-pl.pos)/plBps()<.4;
  if(!inWin){chroma();hearReset();return}
  if(g.chord){if(!isPlaying(lv)){chroma();pl.ok=0;pl.no=0;return}const j=judge(g.chord);if(j.ok){pl.no=0;pl.ok+=dt;if(pl.ok>140){pl.struck=false;plHit(g)}}else{pl.ok=0;pl.no=(pl.no||0)+dt;if(pl.no>700&&pl.struck){pl.no=-900;plWrong(g,hints(g.chord,j).out[0]||`Listening for ${g.chord}`)}}return}
  const r=hearCheck(g.notes.map(n=>n.m),dt,prev?prev.notes.map(n=>n.m):[],ringing(g));
  if(r.st=='ok'){pl.struck=false;plHit(g)}
- else if(r.st=='wrong'){hWrong=-500;plWrong(g,r.heard!=null?`That was ${NAMES[((r.heard%12)+12)%12]}. This is ${gName(g)}`:`Can't hear ${r.miss&&r.miss.length?r.miss.map(p=>NAMES[p]).join(' or '):'it clearly'} yet. This is ${gName(g)}`)}}
+ else if(r.st=='wrong'&&(!prev||pl.struck)){hWrong=-500;plWrong(g,r.heard!=null?`That was ${NAMES[((r.heard%12)+12)%12]}. This is ${gName(g)}`:`${r.miss&&r.miss.length?`Can't hear ${r.miss.map(p=>NAMES[p]).join(' or ')} yet`:r.extra&&r.extra.length?`Heard ${NAMES[r.extra[0]]} too`:'Not clear yet'}. This is ${gName(g)}`)}}
 function plTick(now){if(!pl)return;const dt=Math.min(100,now-pl.last);pl.last=now;const st=pl.state;
  if(st=='play'){if(stream)plListen(dt,now);if(!pl)return;const g=pending(),v=plBps()*dt/1000;
   if(pl.mode=='wait'){const to=g?g.t:pl.len;pl.pos=Math.min(to,pl.pos+Math.max(v,(to-pl.pos-1)*dt/160));if(!g&&pl.pos>=pl.len-.01)return plFinish()}

@@ -26,8 +26,8 @@ function stTick(){if(!stOn&&!stHearing)return;const p=stP().p,S=stStep(),now=ac.
  if(cell!=stCell&&cell>=0){stCell=cell;els.forEach((e,i)=>{e.classList.toggle('on',i==cell%8);if(cell%8==0)e.classList.remove('ok','no2')});if(cell<8)$('#stStat').textContent=cell%2?$('#stStat').textContent:String(cell/2+1);else if(cell==8)$('#stStat').textContent=stHearing?'Listen to where the strums fall':stAn?'Strum with the arrows':'Strum with the arrows. The mic is off, so nothing is scored'}
  if(stOn&&stAn&&stream){level();stAn.getFloatTimeDomainData(stBuf);let r=0;const n=stBuf.length;for(let i=n>>1;i<n;i++)r+=stBuf[i]*stBuf[i];r=Math.sqrt(r/(n>>1));
   /* strings that are already ringing barely get louder when strummed again, so the scrape of the pick counts too */
-  stHi.getFloatTimeDomainData(stHBuf);let q=0;for(const x of stHBuf)q+=x*x;q=Math.sqrt(q/512);const pick=q>stHAvg*2+.0006;stHAvg=stHAvg*.8+q*.2;
-  if((r>stAvg*1.5+.0025||pick&&r>.004)&&now-stLastOn>Math.min(.13,S*.55)){stLastOn=now;stWait.push({t:now,k:0})}stAvg=stAvg*.72+r*.28;
+  stHi.getFloatTimeDomainData(stHBuf);let q=0;for(const x of stHBuf)q+=x*x;q=Math.sqrt(q/512);const pick=q>stHAvg*2+QUIET;stHAvg=stHAvg*.8+q*.2;
+  if((r>stAvg*1.5+Math.max(QUIET*4,noise)||pick&&r>Math.max(QUIET*5,noise*1.2))&&now-stLastOn>Math.min(.13,S*.55)){stLastOn=now;stWait.push({t:now,k:0})}stAvg=stAvg*.72+r*.28;
   /* a strum is still ringing a tenth of a second later; a key press or a tap has already died away */
   if(stWait.length){const k=steady();stWait=stWait.filter(w=>{const age=now-w.t;if(age<.09)return true;w.k=Math.max(w.k,k);if(w.k>.3){practised(250);stOnset(w.t-stT0,S,els);return false}return age<.16})}}
  for(const h of stHits)if(!h.st&&now-h.t>Math.max(S*.75+.12,.36)){h.st=2;stTot++;if(stAn&&els[h.i])els[h.i].classList.add('no2')}
