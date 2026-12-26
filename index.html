@@ -236,12 +236,13 @@ Or inline like [G]this and [D]this"></textarea></label>
   <select id="shView" aria-label="View"><option value="Default">Notes and tab</option><option value="Score">Notes only</option><option value="Tab">Tab only</option></select>
   <select id="shTrack" aria-label="Part" style="display:none"></select>
   <button class="btn" id="shSample">Sample</button>
+  <button class="btn" id="shHear" aria-pressed="false">Hear a bar</button>
   <button class="btn pri" id="shAlong" disabled>Play along</button>
  </div>
  <div id="shAlongBox" style="display:none"><div class="stat" id="shAS">Play the notes at the red line</div><div class="mic"><b>Mic</b><span><i></i></span></div><div class="small mut" id="shScore"></div><div class="err" id="eSheet"></div></div>
  <div class="small mut" id="shStat">Tap Open file to load sheet music or tab.</div>
  <div class="sheetwrap"><div id="at"></div></div>
- <p class="small mut">Opens Guitar Pro (.gp, .gp5, .gpx), MusicXML (.musicxml, .mxl, exported from MuseScore and most notation apps) and alphaTex files. Tap a bar to start playing from there, and drag across bars to pick a section to loop. The last file you open is remembered on this device.</p>
+ <p class="small mut">Opens Guitar Pro (.gp, .gp5, .gpx), MusicXML (.musicxml, .mxl, exported from MuseScore and most notation apps) and alphaTex files. Tap a bar to start playing from there, and drag across bars to pick a section to loop. Turn on Hear a bar, then tap any bar to hear just that bar, even during Play along. The last file you open is remembered on this device.</p>
 </section>
 </main>
 
@@ -787,6 +788,9 @@ async function initSheet(){if(api)return;shSay('Loading the music engine…');
  api.soundFontLoad.on(e=>{if(e.total)shSay(`Loading instrument sounds… ${Math.round(e.loaded/e.total*100)}%`)});
  api.playerReady.on(()=>{$('#shPlay').disabled=false;$('#shAlong').disabled=false;$('#shStop').disabled=false;shSay(shTitle||'Ready')});
  api.playerStateChanged.on(e=>{$('#shPlay').textContent=e.state==1?'Pause':'Play';$('#shPlay').classList.toggle('on',e.state==1)});
+ api.beatMouseDown.on(beat=>{if(!shHear||!beat)return;const mb=beat.voice.bar.masterBar,st=mb.start,en=st+mb.calculateDuration();
+  shBarPlay=true;shBarGo=false;api.stop();api.playbackRange={startTick:st,endTick:en};api.tickPosition=st;setTimeout(()=>api.play(),30);shSay(`Playing bar ${mb.index+1}`)});
+ api.playerStateChanged.on(e=>{if(e.state==1&&shBarPlay)shBarGo=true;if(e.state==0&&shBarPlay&&shBarGo){shBarPlay=false;shBarGo=false;api.playbackRange=null;saCool=700;if(saOn)saShow();shSay(shTitle||'Ready')}});
  api.error.on(e=>shSay('Could not open that file. '+((e&&e.message)||'')));
  const last=store.get('gp.sheet',null);
  if(last&&last.d){try{const bin=atob(last.d),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);shOpen(last.n,u.buffer);return}catch(e){}}
@@ -795,13 +799,15 @@ $('#shFile').addEventListener('change',async e=>{const f=e.target.files[0];if(!f
  const buf=await f.arrayBuffer();shSay('Opening '+f.name+'…');shOpen(f.name,buf);
  if(buf.byteLength<1500000){let b='';const u=new Uint8Array(buf);for(let i=0;i<u.length;i+=32768)b+=String.fromCharCode.apply(null,u.subarray(i,i+32768));store.set('gp.sheet',{n:f.name,d:btoa(b)})}});
 $('#shSample').onclick=()=>{if(!api)return;try{localStorage.removeItem('gp.sheet')}catch(e){}api.tex(ODE)};
-$('#shPlay').onclick=()=>{if(!api)return;stopAlongS();api.playPause()};
+$('#shPlay').onclick=()=>{if(!api)return;stopAlongS();if(shBarPlay){shBarPlay=false;api.playbackRange=null}api.playPause()};
 $('#shStop').onclick=()=>api&&api.stop();
 $('#shSpd').oninput=()=>{const v=+$('#shSpd').value;$('#shSpdV').textContent=v+'%';if(api)api.playbackSpeed=v/100};
 $('#shLoop').onclick=()=>{shLoop=!shLoop;$('#shLoop').classList.toggle('on',shLoop);if(api)api.isLooping=shLoop};
 $('#shMet').onclick=()=>{shMet=!shMet;$('#shMet').classList.toggle('on',shMet);if(api)api.metronomeVolume=shMet?1:0};
 $('#shCount').onclick=()=>{shCnt=!shCnt;$('#shCount').classList.toggle('on',shCnt);if(api)api.countInVolume=shCnt?1:0};
 $('#shView').onchange=()=>{if(!api)return;api.settings.display.staveProfile=alphaTab.StaveProfile[$('#shView').value];api.updateSettings();api.render()};
+let shHear=false,shBarPlay=false,shBarGo=false;
+$('#shHear').onclick=()=>{shHear=!shHear;$('#shHear').classList.toggle('on',shHear);$('#shHear').setAttribute('aria-pressed',shHear);shSay(shHear?'Tap any bar to hear it':(shTitle||'Ready'))};
 let saOn=false,saSeq=[],saPos=0,saLast=0,saCool=0,saRight=0,saWrong=0,saFlag=false;
 function buildSeq(){const tr=(api.tracks&&api.tracks[0])||api.score.tracks[0],map=new Map();
  for(const st of tr.staves)for(const bar of st.bars)for(const v of bar.voices)for(const b of v.beats){if(b.isRest)continue;
@@ -812,6 +818,7 @@ function saShow(){const e=saSeq[saPos];if(!e)return;api.tickPosition=e.t;
  setTimeout(()=>{const c=document.querySelector('.at-cursor-beat');if(c){const r=c.getBoundingClientRect();if(r.top<120||r.bottom>innerHeight-60)c.scrollIntoView({block:'center',behavior:'smooth'})}},60);
  $('#shScore').textContent=`Note ${saPos+1} of ${saSeq.length} · ${saRight} right · ${saWrong} wrong`}
 function saTick(){const now=performance.now(),dt=now-saLast;saLast=now;const e=saSeq[saPos];if(!e)return;
+ if(shBarPlay){level();chroma();hearReset();$('#shAS').textContent='Listen to the bar, then play it';$('#shAS').className='stat';return}
  if(saCool>0){saCool-=dt;level();chroma();return}
  const r=hearCheck(e.m,dt,saSeq[saPos-1]?saSeq[saPos-1].m:[]),names=e.m.map(midiName).join(' + ');
  if(r.st=='quiet'){$('#shAS').textContent=silent>3000?'No sound from the mic':`Play ${names}`;$('#shAS').className='stat';return}
