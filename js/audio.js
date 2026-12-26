@@ -1,5 +1,5 @@
 /* ---------- audio core ---------- */
-let ac=null,mac=null,stream=null,src=null,an=null,anT=null,sink=null,fbuf,tbuf,loopFn=null,lraf=0,noise=.002,silent=0,lastF=0,playedAt=-1e9;
+let ac=null,mac=null,stream=null,src=null,an=null,anT=null,sink=null,fbuf,tbuf,loopFn=null,lraf=0,noise=.002,silent=0,lastF=0,playedAt=-1e9,dip=1,struckAt=-1e9; /* struckAt: when the sound last jumped up, meaning a new strum or key */
 const AC=window.AudioContext||window.webkitAudioContext;
 async function getAC(){if(!ac)ac=new AC();if(ac.state!='running')await ac.resume();return ac}
 const MICMSG='The microphone isn\'t available. Check that this page is allowed to use the mic (on iPhone: Settings, then Safari, then Microphone) and open the app again. Everything else works without it.';
@@ -14,7 +14,7 @@ async function startMic(errEl){
    src=mac.createMediaStreamSource(stream);an=mac.createAnalyser();an.fftSize=16384;an.smoothingTimeConstant=0;src.connect(an);
    anT=mac.createAnalyser();anT.fftSize=4096;src.connect(anT);
    sink=mac.createGain();sink.gain.value=0;an.connect(sink);anT.connect(sink);sink.connect(mac.destination);
-   fbuf=new Float32Array(an.frequencyBinCount);tbuf=new Float32Array(anT.fftSize);noise=.002;silent=0;lastF=performance.now()}
+   fbuf=new Float32Array(an.frequencyBinCount);tbuf=new Float32Array(anT.fftSize);noise=.002;silent=0;lastF=performance.now();playedAt=-1e9;gateReset()}
   if(errEl)errEl.classList.remove('on');return true}
  catch(e){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;setSession('auto');if(errEl){errEl.textContent=MICMSG;errEl.classList.add('on')}return false}}
 function listen(fn){loopFn=fn;cancelAnimationFrame(lraf);const tick=()=>{if(!loopFn)return;loopFn();lraf=requestAnimationFrame(tick)};lraf=requestAnimationFrame(tick)}
@@ -25,10 +25,24 @@ function level(){anT.getFloatTimeDomainData(tbuf);let r=0;for(let i=0;i<tbuf.len
  const now=performance.now(),dt=now-lastF;lastF=now;
  if(r<noise*1.5)noise=noise*.98+r*.02;else noise*=1.0005;noise=Math.max(.0005,Math.min(.02,noise));
  silent=r<.0002?silent+dt:0;
- if(r>Math.max(.0015,noise*2))playedAt=now;if(!tOn&&now-playedAt<4000)practised(Math.min(dt,200));
- const w=Math.min(100,Math.round(Math.sqrt(r/.1)*100))+'%';document.querySelectorAll('.mic i').forEach(e=>e.style.width=w);
+ if(r>dip*1.3+.0008){struckAt=now;dip=r}else dip=Math.min(dip,r);
+ document.querySelectorAll('.mic i').forEach(e=>glide(e,Math.min(1,Math.sqrt(r/.1)),.3,.08));
  return r}
-const isPlaying=lv=>lv>Math.max(.0015,noise*2);
+/* Is this an instrument? Strings and keys put their sound into a few steady, narrow pitches.
+   Typing, taps and rustling spread it everywhere and die at once, so they never open the gate. */
+let gOpen=false,gFor=0,gOff=0,gAt=0,gPk=[],gBuf=null;
+function gateReset(){gOpen=false;gFor=gOff=0;gPk=[]}
+function tonal(){an.getFloatFrequencyData(fbuf);const B=mac.sampleRate/an.fftSize,lo=Math.floor(75/B),n=Math.ceil(1500/B)-lo;if(!gBuf||gBuf.length!=n)gBuf=new Float32Array(n);const c=gBuf;let tot=0,got=0;
+ for(let i=0;i<n;i++)tot+=c[i]=Math.pow(10,fbuf[lo+i]/10);if(!(tot>0))return[0,0];const pk=[];
+ for(let k=0;k<8;k++){let m=0;for(let i=1;i<n;i++)if(c[i]>c[m])m=i;if(k<4)pk.push(m);for(let j=Math.max(0,m-3);j<=Math.min(n-1,m+3);j++){got+=c[j];c[j]=0}}
+ const same=pk.filter(x=>gPk.some(y=>Math.abs(x-y)<=1)).length;gPk=pk;return[got/tot,same]}
+/* a string or key rings evenly across a short slice of time; a click is a spike with a gap after it */
+function steady(){const N=5,L=Math.floor(tbuf.length/N);let mn=9,mx=0;for(let k=0;k<N;k++){let s=0;for(let i=k*L;i<(k+1)*L;i++)s+=tbuf[i]*tbuf[i];s=Math.sqrt(s/L);mn=Math.min(mn,s);mx=Math.max(mx,s)}return mn/(mx||1)}
+function isPlaying(lv){const now=performance.now(),dt=Math.min(100,now-gAt);if(dt<4)return gOpen;gAt=now;
+ const loud=lv>Math.max(.0015,noise*2);let good=false;if(loud){const [t,same]=tonal();good=t>(gOpen?.55:.68)&&same>=(t>.85?1:2)&&steady()>.3}
+ if(good){gFor+=dt;gOff=0;if(gFor>GATE_MS)gOpen=true}else{gOff+=dt;gFor=Math.max(0,gFor-dt*2);if(!loud||gOff>150){gOpen=false;if(!loud)gFor=0}}
+ if(gOpen)playedAt=now;if(!tOn&&now-playedAt<4000)practised(dt);return gOpen}
+const GATE_MS=60;
 const DEAD='No sound is reaching the app from the mic. Try stopping and starting again, or reload the page.';
 
 /* chroma: how much of each of the 12 notes is sounding */

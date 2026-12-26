@@ -118,13 +118,13 @@ const expMidi=n=>nMidi(n)-(inst()=='p'?0:12);
 function mTick(){const now=performance.now(),dt=now-mLast;mLast=now;const notes=mFlat(),cur=notes[mPos];if(!cur)return;
  if(mCool>0){mCool-=dt;level();chroma();return}
  const pv=notes[mPos-1],r=hearCheck([expMidi(cur)],dt,pv?[expMidi(pv)]:[]);
- if(r.st=='quiet'&&silent>3000)$('#mStat').textContent='No sound from the mic';
+ if(r.st=='quiet'&&silent>3000)readout($('#mStat'),'No sound from the mic');
  if(r.st=='ok'){mRight++;mPos++;mBad=-1;mWrongFlag=false;hearReset();const nx=notes[mPos];mCool=nx&&expMidi(nx)==expMidi(cur)?450:150;
-  if(!nx){$('#mStat').textContent=`Done! ${mRight} right, ${mWrong} wrong. Tap New melody for another.`;$('#mStat').className='stat ok';drawMelody();return}
-  $('#mStat').textContent=r.oct?`Right note, but ${r.oct} than written. Next!`:'Yes! Next note';$('#mStat').className='stat ok';drawMelody()}
- else if(r.st=='wrong'){if(!mWrongFlag){mWrong++;mWrongFlag=true}mBad=mPos;$('#mStat').textContent=`You played ${NAMES[(r.heard%12+12)%12]}. This note is ${nName(cur)}`;$('#mStat').className='stat bad';drawMelody();hWrong=-400}}
+  if(!nx){readout($('#mStat'),`Done! ${mRight} right, ${mWrong} wrong. Tap New melody for another.`,'ok',true);drawMelody();return}
+  readout($('#mStat'),r.oct?`Right note, but ${r.oct} than written. Next!`:'Yes! Next note','ok',true);drawMelody()}
+ else if(r.st=='wrong'){if(!mWrongFlag){mWrong++;mWrongFlag=true}mBad=mPos;readout($('#mStat'),`You played ${NAMES[(r.heard%12+12)%12]}. This note is ${nName(cur)}`,'bad');drawMelody();hWrong=-400}}
 async function startAlongM(){if(!await startMic($('#eRead')))return;mOn=true;mPos=0;mBad=-1;mRight=0;mWrong=0;mWrongFlag=false;hearReset();mLast=performance.now();
- $('#mAlong').textContent='Stop';$('#mAlong').classList.add('on');$('#mMic').style.display='';$('#mStat').textContent='Play the blue note';$('#mStat').className='stat';drawMelody();listen(mTick)}
+ $('#mAlong').textContent='Stop';$('#mAlong').classList.add('on');$('#mMic').style.display='';readout($('#mStat'),'Play the blue note','',true);drawMelody();listen(mTick)}
 function stopAlongM(){if(!mOn)return;mOn=false;unlisten();$('#mAlong').textContent='Play along';$('#mAlong').classList.remove('on');$('#mMic').style.display='none';drawMelody()}
 $('#mAlong').onclick=()=>{if(mOn)return stopAlongM();stopRead();startAlongM()};
 function renderRead(){if(!$('#mStaff').innerHTML){$('#mClef').value=store.get('gp.inst','p')=='p'?'g':'t';newMelody()}if(!$('#qLvl').options.length){$('#qInst').value=store.get('gp.inst','p');fillLvl()}if(!$('#lessons').innerHTML)renderLessons();$('#qBest').textContent=store.get('gp.qbest',0);if(!qNote)nextQ()}
