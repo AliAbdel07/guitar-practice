@@ -17,11 +17,11 @@ function tFace(m,c=0,ok=false){const d=$('#tDisc'),st=$('#tStage');d.classList.t
 $('#tTun').onchange=e=>{tKey=e.target.value;store.set('gp.tuning',tKey);tReset()};
 $('#tAuto').onclick=()=>{tLock=-1;fq=[];tRender()};
 $('#strs').addEventListener('click',async e=>{const b=e.target.closest('[data-s]');if(!b)return;const i=+b.dataset.s;tLock=i;tOkMs=0;fq=[];tMute=performance.now()+1900;tRender();await getAC();tone(tStr()[i],{dur:1.8});if(tOn)$('#tMsg').textContent='Listen, then pluck it yourself'});
-function yin(buf,sr,min=65){const n=buf.length;let r=0;for(let i=0;i<n;i++)r+=buf[i]*buf[i];if(Math.sqrt(r/n)<.006)return -1;
- const maxL=Math.min(Math.floor(sr/min),n>>1),minL=Math.floor(sr/1100),W=n-maxL,d=new Float32Array(maxL+1);
+function yin(buf,sr,min=65){const n=buf.length;let r=0;for(let i=0;i<n;i++)r+=buf[i]*buf[i];if(Math.sqrt(r/n)<QUIET*3)return -1;
+ const maxL=Math.min(Math.floor(sr/min),n>>1),minL=Math.floor(sr/2200),W=n-maxL,d=new Float32Array(maxL+1);
  for(let t=1;t<=maxL;t++){let s=0;for(let j=0;j<W;j++){const x=buf[j]-buf[j+t];s+=x*x}d[t]=s}
  let run=0,T=-1;const cm=new Float32Array(maxL+1);cm[0]=1;for(let t=1;t<=maxL;t++){run+=d[t];cm[t]=run?d[t]*t/run:1}
- for(let t=minL;t<maxL;t++)if(cm[t]<.12){while(t+1<maxL&&cm[t+1]<cm[t])t++;T=t;break}
+ for(let t=minL;t<maxL;t++)if(cm[t]<.15){while(t+1<maxL&&cm[t+1]<cm[t])t++;T=t;break}
  if(T<0)return -1;const a=cm[T-1],b=cm[T],c=cm[T+1],den=a-2*b+c,p=den?.5*(a-c)/den:0;return sr/(T+p)}
 function tunerTick(){if(++tFrame%2)return;const now=performance.now(),dt=now-tLast;tLast=now;const heard=isPlaying(level());if(silent>3000)$('#tMsg').textContent='No sound from the mic';
  if(now<tMute){fq=[];return}

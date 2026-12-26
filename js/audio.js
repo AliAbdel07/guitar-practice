@@ -1,7 +1,9 @@
 /* ---------- audio core ---------- */
 let ac=null,mac=null,stream=null,src=null,an=null,anT=null,sink=null,fbuf,tbuf,loopFn=null,lraf=0,noise=.002,silent=0,lastF=0,playedAt=-1e9,dip=1,struckAt=-1e9; /* struckAt: when the sound last jumped up, meaning a new strum or key */
 const AC=window.AudioContext||window.webkitAudioContext;
-async function getAC(){if(!ac)ac=new AC();if(ac.state!='running')await ac.resume();return ac}
+async function getAC(){if(!ac)ac=new AC();if(ac.state!='running')await soon(ac.resume());return ac}
+/* on iPhone and iPad, resume() can stay pending for good, so never wait on it for long */
+const soon=p=>Promise.race([p.catch(()=>{}),new Promise(s=>setTimeout(s,800))]);
 const MICMSG='The microphone isn\'t available. Check that this page is allowed to use the mic (on iPhone: Settings, then Safari, then Microphone) and open the app again. Everything else works without it.';
 function setSession(t){try{if(navigator.audioSession)navigator.audioSession.type=t}catch(e){}}
 async function startMic(errEl){
@@ -10,23 +12,26 @@ async function startMic(errEl){
    if(!mac||mac.state=='closed'){mac=new AC();mac.onstatechange=()=>{if(stream&&mac.state!='running')mac.resume().catch(()=>{})}}
    mac.resume().catch(()=>{});setSession('play-and-record');
    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-   if(mac.state!='running')await mac.resume();
+   if(mac.state!='running')await soon(mac.resume());
    src=mac.createMediaStreamSource(stream);an=mac.createAnalyser();an.fftSize=16384;an.smoothingTimeConstant=0;src.connect(an);
    anT=mac.createAnalyser();anT.fftSize=4096;src.connect(anT);
    sink=mac.createGain();sink.gain.value=0;an.connect(sink);anT.connect(sink);sink.connect(mac.destination);
-   fbuf=new Float32Array(an.frequencyBinCount);tbuf=new Float32Array(anT.fftSize);noise=.002;silent=0;lastF=performance.now();playedAt=-1e9;gateReset()}
+   fbuf=new Float32Array(an.frequencyBinCount);tbuf=new Float32Array(anT.fftSize);noise=.001;silent=0;lastF=performance.now();playedAt=-1e9;gateReset()}
   if(errEl)errEl.classList.remove('on');return true}
  catch(e){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;setSession('auto');if(errEl){errEl.textContent=MICMSG;errEl.classList.add('on')}return false}}
 function listen(fn){loopFn=fn;cancelAnimationFrame(lraf);const tick=()=>{if(!loopFn)return;loopFn();lraf=requestAnimationFrame(tick)};lraf=requestAnimationFrame(tick)}
 function unlisten(){loopFn=null;cancelAnimationFrame(lraf);if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;try{src.disconnect();sink.disconnect()}catch(e){}setSession('auto')}
  document.querySelectorAll('.mic i').forEach(e=>e.style.width='0')}
+/* The quietest level that counts as room noise. iPads and iPhones send sound 10 to 30 times quieter than a laptop,
+   so everything here is judged against the room, never against a fixed loudness. */
+const QUIET=.0001;
 /* mic level with an automatic noise floor; also updates the little mic meters */
 function level(){anT.getFloatTimeDomainData(tbuf);let r=0;for(let i=0;i<tbuf.length;i++)r+=tbuf[i]*tbuf[i];r=Math.sqrt(r/tbuf.length);
  const now=performance.now(),dt=now-lastF;lastF=now;
- if(r<noise*1.5)noise=noise*.98+r*.02;else noise*=1.0005;noise=Math.max(.0005,Math.min(.02,noise));
- silent=r<.0002?silent+dt:0;
- if(r>dip*1.3+.0008){struckAt=now;dip=r}else dip=Math.min(dip,r);
- document.querySelectorAll('.mic i').forEach(e=>glide(e,Math.min(1,Math.sqrt(r/.1)),.3,.08));
+ if(r<noise)noise=noise*.8+r*.2;else if(r<noise*1.5)noise=noise*.98+r*.02;else noise*=1.0007;noise=Math.max(QUIET,Math.min(.02,noise));
+ silent=r<.00002?silent+dt:0;
+ if(r>dip*1.3+QUIET*2){struckAt=now;dip=r}else dip=Math.min(dip,r);
+ document.querySelectorAll('.mic i').forEach(e=>glide(e,Math.max(0,Math.min(1,(20*Math.log10((r+1e-9)/noise)-4)/36)),.3,.08));
  return r}
 /* Is this an instrument? Strings and keys put their sound into a few steady, narrow pitches.
    Typing, taps and rustling spread it everywhere and die at once, so they never open the gate. */
@@ -39,7 +44,7 @@ function tonal(){an.getFloatFrequencyData(fbuf);const B=mac.sampleRate/an.fftSiz
 /* a string or key rings evenly across a short slice of time; a click is a spike with a gap after it */
 function steady(){const N=5,L=Math.floor(tbuf.length/N);let mn=9,mx=0;for(let k=0;k<N;k++){let s=0;for(let i=k*L;i<(k+1)*L;i++)s+=tbuf[i]*tbuf[i];s=Math.sqrt(s/L);mn=Math.min(mn,s);mx=Math.max(mx,s)}return mn/(mx||1)}
 function isPlaying(lv){const now=performance.now(),dt=Math.min(100,now-gAt);if(dt<4)return gOpen;gAt=now;
- const loud=lv>Math.max(.0015,noise*2);let good=false;if(loud){const [t,same]=tonal();good=t>(gOpen?.55:.68)&&same>=(t>.85?1:2)&&steady()>.3}
+ const loud=lv>Math.max(QUIET*3,noise*2);let good=false;if(loud){const [t,same]=tonal();good=t>(gOpen?.55:.68)&&same>=(t>.85?1:2)&&steady()>.3}
  if(good){gFor+=dt;gOff=0;if(gFor>GATE_MS)gOpen=true}else{gOff+=dt;gFor=Math.max(0,gFor-dt*2);if(!loud||gOff>150){gOpen=false;if(!loud)gFor=0}}
  if(gOpen)playedAt=now;if(!tOn&&now-playedAt<4000)practised(dt);return gOpen}
 const GATE_MS=60;
