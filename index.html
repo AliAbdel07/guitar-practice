@@ -217,7 +217,8 @@ Or inline like [G]this and [D]this"></textarea></label>
   <div class="panel">
    <h2>Read with letters</h2>
    <p class="small mut">A short melody with each note's letter under it. Read along, then hide the letters and tap any note to check yourself.</p>
-   <div class="ctl"><select id="mClef" aria-label="Clef"><option value="t">Treble clef</option><option value="b">Bass clef</option><option value="g">Both (grand staff)</option></select><button class="btn" id="mNew">New melody</button><button class="btn on" id="mLab">Letters: on</button></div>
+   <div class="ctl"><select id="mClef" aria-label="Clef"><option value="t">Treble clef</option><option value="b">Bass clef</option><option value="g">Both (grand staff)</option></select><button class="btn" id="mNew">New melody</button><button class="btn on" id="mLab">Letters: on</button><button class="btn pri" id="mAlong">Play along</button></div>
+   <div class="stat" id="mStat"></div><div class="mic" id="mMic" style="display:none"><b>Mic</b><span><i></i></span></div>
    <div id="mStaff" class="mstaff"></div>
    <h2 style="margin-top:18px;font-size:20px">How it works</h2>
    <p class="small">Read the lessons below in order, then practise with the quiz. Pick Guitar or Piano at the top of the quiz; the lessons change to match. Start on Level 1 in <b>tap</b> mode. When names come quickly, switch to <b>play it</b> mode: the app shows a note and listens for you to play it on your instrument, which connects reading to your hands.</p>
@@ -235,7 +236,9 @@ Or inline like [G]this and [D]this"></textarea></label>
   <select id="shView" aria-label="View"><option value="Default">Notes and tab</option><option value="Score">Notes only</option><option value="Tab">Tab only</option></select>
   <select id="shTrack" aria-label="Part" style="display:none"></select>
   <button class="btn" id="shSample">Sample</button>
+  <button class="btn pri" id="shAlong" disabled>Play along</button>
  </div>
+ <div id="shAlongBox" style="display:none"><div class="stat" id="shAS">Play the notes at the red line</div><div class="mic"><b>Mic</b><span><i></i></span></div><div class="small mut" id="shScore"></div><div class="err" id="eSheet"></div></div>
  <div class="small mut" id="shStat">Tap Open file to load sheet music or tab.</div>
  <div class="sheetwrap"><div id="at"></div></div>
  <p class="small mut">Opens Guitar Pro (.gp, .gp5, .gpx), MusicXML (.musicxml, .mxl, exported from MuseScore and most notation apps) and alphaTex files. Tap a bar to start playing from there, and drag across bars to pick a section to loop. The last file you open is remembered on this device.</p>
@@ -410,7 +413,7 @@ let view='song';
 function show(v){view=v;document.querySelectorAll('.v').forEach(e=>e.classList.toggle('on',e.id=='v-'+v));
  document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.v==v||(v=='edit'&&b.dataset.v=='lib')));
  if(v!='song'){stopScroll();closeFollow()}
- if(v!='tune')stopTuner();if(v!='prac'){stopCheck();stopDrill()}if(v!='read')stopRead();if(v!='sheet'&&api)api.pause();
+ if(v!='tune')stopTuner();if(v!='prac'){stopCheck();stopDrill()}if(v!='read'){stopRead();stopAlongM()}if(v!='sheet'&&api){api.pause();stopAlongS()}
  if(v=='lib')renderLib();if(v=='song')renderSong();if(v=='prac')renderPrac();if(v=='read')renderRead();if(v=='sheet')initSheet();window.scrollTo(0,0)}
 $('#nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)show(b.dataset.v)});
 $('#lib').addEventListener('click',e=>{const b=e.target.closest('[data-song]');if(b){curId=b.dataset.song;fi=0;save();show('song')}});
@@ -714,7 +717,7 @@ function readTick(){if(++qFrame%2)return;const lv=level();if(qLock||!isPlaying(l
  if(m==tgt)qResult(true,`Yes, ${nName(qNote)}!`);
  else if((m-tgt)%12==0)qResult(true,`${nName(qNote)}, right note but ${m>tgt?'higher':'lower'} than written`);
  else qResult(false,`You played ${NAMES[(m%12+12)%12]}. This is ${nName(qNote)}`)}
-async function startRead(){if(!await startMic($('#eRead')))return;qOn=true;$('#qListen').textContent='Stop';$('#qListen').classList.add('on');qHist=[];listen(readTick)}
+async function startRead(){stopAlongM();if(!await startMic($('#eRead')))return;qOn=true;$('#qListen').textContent='Stop';$('#qListen').classList.add('on');qHist=[];listen(readTick)}
 function stopRead(){if(!qOn)return;qOn=false;unlisten();$('#qListen').textContent='Listen';$('#qListen').classList.remove('on')}
 $('#qListen').onclick=()=>qOn?stopRead():startRead();
 $('#qInst').onchange=()=>{store.set('gp.inst',inst());fillLvl();renderLessons();qStreak=0;$('#qStreak').textContent=0;qNote=null;nextQ()};
@@ -722,14 +725,42 @@ const RANGE={t:[30,42],b:[18,30]};// diatonic numbers: treble D4(29)..A5, bass F
 function melody(cl){const [lo,hi]=RANGE[cl];let d=lo+Math.floor(Math.random()*(hi-lo)),out=[];
  for(let i=0;i<8;i++){out.push(d);const jump=[-2,-1,-1,1,1,2,0,3,-3][Math.floor(Math.random()*9)];d=Math.max(lo-1,Math.min(hi,d+jump))}
  return out.map(d=>{const n={l:d%7,o:Math.floor(d/7),a:0};return{...n,lab:LET[n.l]}})}
-let mLabels=true;
-function newMelody(){const c=$('#mClef').value,o={sp:40,big:1,hit:1};
- if(c=='g')$('#mStaff').innerHTML=staff(melody('t'),o)+staff(melody('b'),{...o,cl:'b'});
- else $('#mStaff').innerHTML=staff(melody(c),{...o,cl:c});
+let mLabels=true,mOn=false,mLast=0,mCool=0,mRight=0,mWrong=0,mWrongFlag=false;
+let mStaves=[],mPos=0,mBad=-1;
+function drawMelody(){const o={sp:40,big:1,hit:1};let k=0;
+ $('#mStaff').innerHTML=mStaves.map(st=>staff(st.notes.map(n=>{const i=k++;return{...n,col:!mOn?undefined:i<mPos?'var(--ok)':i==mPos?(mBad==i?'var(--bad)':'var(--red)'):undefined}}),{...o,cl:st.cl})).join('');
  $('#mStaff').classList.toggle('hide',!mLabels)}
+function newMelody(){const c=$('#mClef').value;mStaves=c=='g'?[{cl:'t',notes:melody('t')},{cl:'b',notes:melody('b')}]:[{cl:c,notes:melody(c)}];mPos=0;mBad=-1;drawMelody();if(mOn)$('#mStat').textContent='Play the red note'}
+const mFlat=()=>mStaves.flatMap(st=>st.notes.map(n=>({...n,cl:st.cl})));
 $('#mNew').onclick=newMelody;$('#mClef').onchange=newMelody;
 $('#mLab').onclick=()=>{mLabels=!mLabels;$('#mLab').textContent='Letters: '+(mLabels?'on':'off');$('#mLab').classList.toggle('on',mLabels);newMelody()};
 $('#mStaff').addEventListener('click',e=>{const r=e.target.closest('rect.hit');if(!r)return;const svg=r.closest('svg');const t=svg.querySelector(`.lab[data-i="${r.dataset.i}"]`);if(t)t.classList.toggle('show')});
+/* shared note listener: single notes by pitch, several notes by note content */
+let hHist=[],hOk=0,hWrong=0;
+const midiName=m=>NAMES[(m%12+12)%12]+(Math.floor(m/12)-1);
+function hearReset(){hHist=[];hOk=0;hWrong=0}
+function hearCheck(exp,dt,prev=[]){const lv=level();if(!isPlaying(lv)){chroma();hHist=[];hOk=0;hWrong=0;return{st:'quiet'}}
+ if(exp.length==1){const f=yin(tbuf,mac.sampleRate);chroma();if(f<0)return{st:'listen'};const m=Math.round(69+12*Math.log2(f/440));hHist.push(m);hHist=hHist.slice(-3);
+  if(hHist.length<3||!hHist.every(x=>x==m))return{st:'listen'};const t=exp[0];
+  if((m-t)%12==0){hOk+=dt;hWrong=0;return hOk>50?{st:'ok',oct:m!=t?(m>t?'higher':'lower'):''}:{st:'listen'}}
+  hOk=0;if(prev.some(x=>(x-m)%12==0))return{st:'listen'};hWrong+=dt;return hWrong>250?{st:'wrong',heard:m}:{st:'listen'}}
+ const ch=chroma(),mx=Math.max(...ch)||1,n=[...ch].map(v=>v/mx),tot=n.reduce((a,b)=>a+b,0)||1,pcs=[...new Set(exp.map(m=>(m%12+12)%12))];
+ const inr=pcs.reduce((a,p)=>a+n[p],0)/tot,miss=pcs.filter(p=>n[p]<.2);
+ if(!miss.length&&inr>=.5){hOk+=dt;hWrong=0;return hOk>150?{st:'ok'}:{st:'listen'}}
+ hOk=0;hWrong+=dt;return hWrong>450?{st:'wrong',miss}:{st:'listen'}}
+const expMidi=n=>nMidi(n)-(inst()=='p'?0:12);
+function mTick(){const now=performance.now(),dt=now-mLast;mLast=now;const notes=mFlat(),cur=notes[mPos];if(!cur)return;
+ if(mCool>0){mCool-=dt;level();chroma();return}
+ const pv=notes[mPos-1],r=hearCheck([expMidi(cur)],dt,pv?[expMidi(pv)]:[]);
+ if(r.st=='quiet'&&silent>3000)$('#mStat').textContent='No sound from the mic';
+ if(r.st=='ok'){mRight++;mPos++;mBad=-1;mWrongFlag=false;hearReset();const nx=notes[mPos];mCool=nx&&expMidi(nx)==expMidi(cur)?450:150;
+  if(!nx){$('#mStat').textContent=`Done! ${mRight} right, ${mWrong} wrong. Tap New melody for another.`;$('#mStat').className='stat ok';drawMelody();return}
+  $('#mStat').textContent=r.oct?`Right note, but ${r.oct} than written. Next!`:'Yes! Next note';$('#mStat').className='stat ok';drawMelody()}
+ else if(r.st=='wrong'){if(!mWrongFlag){mWrong++;mWrongFlag=true}mBad=mPos;$('#mStat').textContent=`You played ${NAMES[(r.heard%12+12)%12]}. This note is ${nName(cur)}`;$('#mStat').className='stat bad';drawMelody();hWrong=-400}}
+async function startAlongM(){if(!await startMic($('#eRead')))return;mOn=true;mPos=0;mBad=-1;mRight=0;mWrong=0;mWrongFlag=false;hearReset();mLast=performance.now();
+ $('#mAlong').textContent='Stop';$('#mAlong').classList.add('on');$('#mMic').style.display='';$('#mStat').textContent='Play the red note';$('#mStat').className='stat';drawMelody();listen(mTick)}
+function stopAlongM(){if(!mOn)return;mOn=false;unlisten();$('#mAlong').textContent='Play along';$('#mAlong').classList.remove('on');$('#mMic').style.display='none';drawMelody()}
+$('#mAlong').onclick=()=>{if(mOn)return stopAlongM();stopRead();startAlongM()};
 function renderRead(){if(!$('#mStaff').innerHTML){$('#mClef').value=store.get('gp.inst','p')=='p'?'g':'t';newMelody()}if(!$('#qLvl').options.length){$('#qInst').value=store.get('gp.inst','p');fillLvl()}if(!$('#lessons').innerHTML)renderLessons();$('#qBest').textContent=store.get('gp.qbest',0);if(!qNote)nextQ()}
 /* ---------- sheet music (alphaTab) ---------- */
 const ATCDN='https://cdn.jsdelivr.net/npm/@coderline/alphatab@1.9.0/dist/';
@@ -754,7 +785,7 @@ async function initSheet(){if(api)return;shSay('Loading the music engine…');
  api.scoreLoaded.on(sc=>{shTitle=[sc.title,sc.artist,sc.copyright&&('© '+sc.copyright.replace(/^©\s*/,'')),sc.tab&&('transcribed by '+sc.tab)].filter(Boolean).join(' · ');shSay(shTitle||'Loaded');
   $('#shTrack').innerHTML=sc.tracks.map((t,i)=>`<option value="${i}">${esc(t.name||'Part '+(i+1))}</option>`).join('');$('#shTrack').style.display=sc.tracks.length>1?'':'none'});
  api.soundFontLoad.on(e=>{if(e.total)shSay(`Loading instrument sounds… ${Math.round(e.loaded/e.total*100)}%`)});
- api.playerReady.on(()=>{$('#shPlay').disabled=false;$('#shStop').disabled=false;shSay(shTitle||'Ready')});
+ api.playerReady.on(()=>{$('#shPlay').disabled=false;$('#shAlong').disabled=false;$('#shStop').disabled=false;shSay(shTitle||'Ready')});
  api.playerStateChanged.on(e=>{$('#shPlay').textContent=e.state==1?'Pause':'Play';$('#shPlay').classList.toggle('on',e.state==1)});
  api.error.on(e=>shSay('Could not open that file. '+((e&&e.message)||'')));
  const last=store.get('gp.sheet',null);
@@ -764,13 +795,36 @@ $('#shFile').addEventListener('change',async e=>{const f=e.target.files[0];if(!f
  const buf=await f.arrayBuffer();shSay('Opening '+f.name+'…');shOpen(f.name,buf);
  if(buf.byteLength<1500000){let b='';const u=new Uint8Array(buf);for(let i=0;i<u.length;i+=32768)b+=String.fromCharCode.apply(null,u.subarray(i,i+32768));store.set('gp.sheet',{n:f.name,d:btoa(b)})}});
 $('#shSample').onclick=()=>{if(!api)return;try{localStorage.removeItem('gp.sheet')}catch(e){}api.tex(ODE)};
-$('#shPlay').onclick=()=>api&&api.playPause();
+$('#shPlay').onclick=()=>{if(!api)return;stopAlongS();api.playPause()};
 $('#shStop').onclick=()=>api&&api.stop();
 $('#shSpd').oninput=()=>{const v=+$('#shSpd').value;$('#shSpdV').textContent=v+'%';if(api)api.playbackSpeed=v/100};
 $('#shLoop').onclick=()=>{shLoop=!shLoop;$('#shLoop').classList.toggle('on',shLoop);if(api)api.isLooping=shLoop};
 $('#shMet').onclick=()=>{shMet=!shMet;$('#shMet').classList.toggle('on',shMet);if(api)api.metronomeVolume=shMet?1:0};
 $('#shCount').onclick=()=>{shCnt=!shCnt;$('#shCount').classList.toggle('on',shCnt);if(api)api.countInVolume=shCnt?1:0};
 $('#shView').onchange=()=>{if(!api)return;api.settings.display.staveProfile=alphaTab.StaveProfile[$('#shView').value];api.updateSettings();api.render()};
+let saOn=false,saSeq=[],saPos=0,saLast=0,saCool=0,saRight=0,saWrong=0,saFlag=false;
+function buildSeq(){const tr=(api.tracks&&api.tracks[0])||api.score.tracks[0],map=new Map();
+ for(const st of tr.staves)for(const bar of st.bars)for(const v of bar.voices)for(const b of v.beats){if(b.isRest)continue;
+  const ns=b.notes.filter(n=>!n.isTieDestination&&!n.isDead).map(n=>n.realValue);if(!ns.length)continue;
+  const t=b.absolutePlaybackStart;if(!map.has(t))map.set(t,new Set());ns.forEach(m=>map.get(t).add(m))}
+ return [...map.entries()].sort((a,b)=>a[0]-b[0]).map(([t,s])=>({t,m:[...s].sort((a,b)=>a-b)}))}
+function saShow(){const e=saSeq[saPos];if(!e)return;api.tickPosition=e.t;
+ setTimeout(()=>{const c=document.querySelector('.at-cursor-beat');if(c){const r=c.getBoundingClientRect();if(r.top<120||r.bottom>innerHeight-60)c.scrollIntoView({block:'center',behavior:'smooth'})}},60);
+ $('#shScore').textContent=`Note ${saPos+1} of ${saSeq.length} · ${saRight} right · ${saWrong} wrong`}
+function saTick(){const now=performance.now(),dt=now-saLast;saLast=now;const e=saSeq[saPos];if(!e)return;
+ if(saCool>0){saCool-=dt;level();chroma();return}
+ const r=hearCheck(e.m,dt,saSeq[saPos-1]?saSeq[saPos-1].m:[]),names=e.m.map(midiName).join(' + ');
+ if(r.st=='quiet'){$('#shAS').textContent=silent>3000?'No sound from the mic':`Play ${names}`;$('#shAS').className='stat';return}
+ if(r.st=='ok'){saRight++;saFlag=false;saPos++;hearReset();const nx=saSeq[saPos];
+  if(!nx){$('#shAS').textContent=`Finished! ${saRight} right, ${saWrong} wrong.`;$('#shAS').className='stat ok';stopAlongS(true);return}
+  saCool=nx.m.join()==e.m.join()?450:120;$('#shAS').textContent=r.oct?`Right note, but ${r.oct} than written`:'Yes!';$('#shAS').className='stat ok';saShow()}
+ else if(r.st=='wrong'){if(!saFlag){saWrong++;saFlag=true}
+  $('#shAS').textContent=r.heard!=null?`You played ${midiName(r.heard)}. Expected ${names}`:`Missing ${r.miss.map(p=>NAMES[p]).join(', ')}. Expected ${names}`;$('#shAS').className='stat bad';hWrong=-500;saShow()}}
+async function startAlongS(){if(!api||!api.score)return;api.stop();saSeq=buildSeq();if(!saSeq.length){shSay('No notes found to play along with.');return}
+ if(!await startMic($('#eSheet')))return;saOn=true;saPos=0;saRight=0;saWrong=0;saFlag=false;hearReset();saLast=performance.now();
+ $('#shAlongBox').style.display='';$('#shAlong').textContent='Stop play along';$('#shAlong').classList.add('on');saShow();listen(saTick)}
+function stopAlongS(keep){if(!saOn)return;saOn=false;unlisten();$('#shAlong').textContent='Play along';$('#shAlong').classList.remove('on');if(!keep)$('#shAlongBox').style.display='none'}
+$('#shAlong').onclick=()=>saOn?stopAlongS():startAlongS();
 $('#shTrack').onchange=()=>{if(api&&api.score)api.renderTracks([api.score.tracks[+$('#shTrack').value]])};
 renderSong();
 }
