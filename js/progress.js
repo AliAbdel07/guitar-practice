@@ -15,9 +15,9 @@ function renderToday(){flushPrac();const g=goalMin(),t=dayKey(),m=Math.floor((pr
  renderInstall()}
 $('#week').addEventListener('click',async e=>{const b=e.target.closest('[data-n]');if(!b)return;try{await getAC();tone(60+SEMI[+b.dataset.n],{inst:mainInst(),dur:.8})}catch(x){}});
 /* install */
-let inst_=null;const standalone=()=>matchMedia('(display-mode:standalone)').matches||navigator.standalone;
+let inst_=null;const standalone=isApp;
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();inst_=e;if(view=='today')renderInstall()});addEventListener('appinstalled',()=>{inst_=null;renderInstall()});
-function renderInstall(){const b=$('#install'),ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);if(standalone()||store.get('gp.noinst',0)||!(inst_||ios)){b.hidden=true;return}
+function renderInstall(){const b=$('#install'),ios=isIOS;if(standalone()||store.get('gp.noinst',0)||!(inst_||ios)){b.hidden=true;return}
  b.hidden=false;b.innerHTML=ios?`<div><b>Put Woodshed on your Home Screen</b><p>In Safari, tap the Share button, then Add to Home Screen. It opens like any other app. If you already have songs here, save a backup in Tools first and load it in the new app, because the two keep separate songs.</p></div><button class="btn" data-x>Not now</button>`:`<div><b>Install Woodshed on this device</b><p>It gets its own icon and window, and works offline.</p></div><div class="ctl"><button class="btn pri" data-i>Install</button><button class="btn" data-x>Not now</button></div>`;
  b.onclick=async e=>{if(e.target.closest('[data-x]')){store.set('gp.noinst',1);renderInstall()}if(e.target.closest('[data-i]')&&inst_){inst_.prompt();await inst_.userChoice;inst_=null;renderInstall()}}}
 /* settings and backup */
@@ -35,3 +35,11 @@ function mergeBackup(o){if(!o||o.app!='woodshed'||typeof o.data!='object')throw 
  for(const k of['gp.best','gp.qbest'])store.set(k,Math.max(store.get(k,0),+get(k,0)||0));if(!store.get('gp.sheet',null)&&o.data['gp.sheet'])store.set('gp.sheet',get('gp.sheet',null));return added}
 $('#bkFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const n=mergeBackup(JSON.parse(await f.text()));$('#bkStat').textContent=`Backup loaded. ${n?`${n} song${n>1?'s':''} added`:'All its songs were already here'}, and your progress is up to date.`}catch(x){$('#bkStat').textContent='That file isn’t a Woodshed backup. Pick the .json file you saved from this page.'}};
 addEventListener('pagehide',flushPrac);
+/* mic check */
+let mcOn=false,mcT=0;
+function mcTips(){$('#mcTip').textContent=isApp()?(isIOS?'Apple makes Home Screen apps ask once each time you open them, and no app can turn that off. After that, Woodshed won’t ask again until you close it.':'Woodshed asks once, then keeps the mic ready while it’s open.'):isIOS?'To stop the question in Safari, open the page menu beside the address, tap Website Settings and set Microphone to Allow.':'To stop the question, set Microphone to Allow in your browser’s settings for this site. In Safari on a Mac, that’s Safari, then Settings for This Website.'}
+function mcTick(){const lv=level(),h=isPlaying(lv);if(performance.now()-mcT<250)return;mcT=performance.now();readout($('#mcStat'),micQuiet()?micNote():h?'Hearing your instrument':lv>noise*2.5?'Hearing sound, but not a clear note':'The mic works. Play a note',h?'ok':'');
+ const t=micTrack();$('#mcInfo').textContent=`${isIOS?'iPhone or iPad':'Computer'}, ${isApp()?'installed app':'browser'}. Mic ${t?t.readyState:'missing'}${t&&t.muted?' and muted':''}, audio ${mac.state} at ${mac.sampleRate} Hz, sound ${Math.round(20*Math.log10(lv+1e-9))} dB, room ${Math.round(20*Math.log10(noise))} dB.`}
+async function mcStart(){if(!await startMic($('#eMic')))return;if(view!='tools'){unlisten();return}mcOn=true;$('#mcGo').textContent='Stop';listen(mcTick)}
+function mcStop(){if(!mcOn)return;mcOn=false;unlisten();$('#mcGo').textContent='Test the mic';$('#mcStat').textContent=''}
+$('#mcGo').onclick=()=>mcOn?mcStop():mcStart();

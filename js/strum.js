@@ -14,17 +14,20 @@ function renderStrum(){const p=stP();$('#stPick').innerHTML=STR_P.map(x=>`<butto
 $('#stPick').addEventListener('click',e=>{const b=e.target.closest('[data-st]');if(!b)return;stopStrum();stId=b.dataset.st;store.set('gp.strum',stId);renderStrum()});
 $('#stBpm').oninput=e=>{$('#stBpmV').textContent=e.target.value;store.set('gp.strumbpm',+e.target.value);if(stOn||stHearing)stopStrum()};
 const stStep=()=>30/+$('#stBpm').value;
+let stNodes=[];
+function stHook(){stUnhook();stLP=mac.createBiquadFilter();stLP.type='lowpass';stLP.frequency.value=420;const l2=mac.createBiquadFilter();l2.type='lowpass';l2.frequency.value=420;stAn=mac.createAnalyser();stAn.fftSize=1024;src.connect(stLP).connect(l2).connect(stAn);stAn.connect(sink);const h1=mac.createBiquadFilter(),h2=mac.createBiquadFilter();h1.type=h2.type='highpass';h1.frequency.value=h2.frequency.value=3000;stHi=mac.createAnalyser();stHi.fftSize=512;src.connect(h1).connect(h2).connect(stHi);stHi.connect(sink);stBuf=new Float32Array(1024);stNodes=[stLP,l2,stAn,h1,h2,stHi]}
+function stUnhook(){try{src&&stNodes.length&&src.disconnect(stNodes[0]);src&&stNodes.length&&src.disconnect(stNodes[3])}catch(e){}stNodes.forEach(n=>{try{n.disconnect()}catch(e){}});stNodes=[]}
 async function startStrum(hear){stopStrum();metStop();try{await getAC()}catch(e){return}
- if(!hear){const ok=await startMic($('#eStrum'));if(ok){stLP=mac.createBiquadFilter();stLP.type='lowpass';stLP.frequency.value=420;const l2=mac.createBiquadFilter();l2.type='lowpass';l2.frequency.value=420;stAn=mac.createAnalyser();stAn.fftSize=1024;src.connect(stLP).connect(l2).connect(stAn);stAn.connect(sink);const h1=mac.createBiquadFilter(),h2=mac.createBiquadFilter();h1.type=h2.type='highpass';h1.frequency.value=h2.frequency.value=3000;stHi=mac.createAnalyser();stHi.fftSize=512;src.connect(h1).connect(h2).connect(stHi);stHi.connect(sink);stBuf=new Float32Array(1024)}else stAn=null}
+ if(!hear){const ok=await startMic($('#eStrum'));if(ok){stHook();onMicBuild=stHook}else stAn=null}
  if(view!='strum'){unlisten();return}
  stOn=!hear;stHearing=hear;stT0=ac.currentTime+.15;stNext=0;stHits=[];stOffs=[];stGood=0;stTot=0;stExtra=0;stWait=[];stAvg=stHAvg=0;stCell=-1;$('#stGo').textContent=hear?'Play along':'Stop';$('#stHear').textContent=hear?'Stop':'Hear it';$('#stStat').className='stat center';stayAwake(true);stRaf=requestAnimationFrame(stTick)}
-function stopStrum(){if(!stOn&&!stHearing)return;stOn=stHearing=false;cancelAnimationFrame(stRaf);unlisten();stAn=null;stayAwake(false);flushPrac();$('#stGo').textContent='Play along';$('#stHear').textContent='Hear it';document.querySelectorAll('.ar').forEach(e=>e.classList.remove('on','ok','no2'))}
+function stopStrum(){if(!stOn&&!stHearing)return;stOn=stHearing=false;cancelAnimationFrame(stRaf);unlisten();onMicBuild=null;stUnhook();stAn=null;stayAwake(false);flushPrac();$('#stGo').textContent='Play along';$('#stHear').textContent='Hear it';document.querySelectorAll('.ar').forEach(e=>e.classList.remove('on','ok','no2'))}
 /* step 0-7 is the count-in; scoring starts at step 8 */
 function stTick(){if(!stOn&&!stHearing)return;const p=stP().p,S=stStep(),now=ac.currentTime,last=8+ST_BARS*8;
  while(stNext<last&&stT0+stNext*S<now+.12){const t=stT0+stNext*S,c=p[stNext%8];if(stNext%2==0)click(Math.max(t,now),stNext%8==0);if(stHearing&&stNext>=8&&c!='-')strumTone('G',c=='U',Math.max(t,now));if(stOn&&stNext>=8&&c!='-')stHits.push({t,i:stNext%8,st:0});stNext++}
  const cell=Math.floor((now-stT0)/S),els=document.querySelectorAll('.ar');
  if(cell!=stCell&&cell>=0){stCell=cell;els.forEach((e,i)=>{e.classList.toggle('on',i==cell%8);if(cell%8==0)e.classList.remove('ok','no2')});if(cell<8)$('#stStat').textContent=cell%2?$('#stStat').textContent:String(cell/2+1);else if(cell==8)$('#stStat').textContent=stHearing?'Listen to where the strums fall':stAn?'Strum with the arrows':'Strum with the arrows. The mic is off, so nothing is scored'}
- if(stOn&&stAn&&stream){level();stAn.getFloatTimeDomainData(stBuf);let r=0;const n=stBuf.length;for(let i=n>>1;i<n;i++)r+=stBuf[i]*stBuf[i];r=Math.sqrt(r/(n>>1));
+ if(stOn&&stAn&&micOn){level();stAn.getFloatTimeDomainData(stBuf);let r=0;const n=stBuf.length;for(let i=n>>1;i<n;i++)r+=stBuf[i]*stBuf[i];r=Math.sqrt(r/(n>>1));
   /* strings that are already ringing barely get louder when strummed again, so the scrape of the pick counts too */
   stHi.getFloatTimeDomainData(stHBuf);let q=0;for(const x of stHBuf)q+=x*x;q=Math.sqrt(q/512);const pick=q>stHAvg*2+QUIET;stHAvg=stHAvg*.8+q*.2;
   if((r>stAvg*1.5+Math.max(QUIET*4,noise)||pick&&r>Math.max(QUIET*5,noise*1.2))&&now-stLastOn>Math.min(.13,S*.55)){stLastOn=now;stWait.push({t:now,k:0})}stAvg=stAvg*.72+r*.28;

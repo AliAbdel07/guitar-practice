@@ -56,7 +56,7 @@ function saTick(){const now=performance.now(),dt=now-saLast;saLast=now;const e=s
  if(shBarPlay){level();chroma();hearReset();readout($('#shAS'),'Listen to the bar, then play it','');return}
  if(saCool>0){saCool-=dt;level();chroma();return}
  const r=hearCheck(e.m,dt,saSeq[saPos-1]?saSeq[saPos-1].m:[]),names=e.m.map(midiName).join(' + ');
- if(r.st=='quiet'){readout($('#shAS'),silent>3000?'No sound from the mic':`Play ${names}`,'');return}
+ if(r.st=='quiet'){readout($('#shAS'),micQuiet()?micNote():`Play ${names}`,'');return}
  if(r.st=='ok'){saRight++;saFlag=false;saPos++;hearReset();const nx=saSeq[saPos];
   if(!nx){readout($('#shAS'),`Finished! ${saRight} right, ${saWrong} wrong.`,'ok');stopAlongS(true);return}
   saCool=nx.m.join()==e.m.join()?450:120;readout($('#shAS'),r.oct?`Right note, but ${r.oct} than written`:'Yes!','ok');saShow()}

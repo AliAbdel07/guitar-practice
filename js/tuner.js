@@ -23,7 +23,7 @@ function yin(buf,sr,min=65){const n=buf.length;let r=0;for(let i=0;i<n;i++)r+=bu
  let run=0,T=-1;const cm=new Float32Array(maxL+1);cm[0]=1;for(let t=1;t<=maxL;t++){run+=d[t];cm[t]=run?d[t]*t/run:1}
  for(let t=minL;t<maxL;t++)if(cm[t]<.15){while(t+1<maxL&&cm[t+1]<cm[t])t++;T=t;break}
  if(T<0)return -1;const a=cm[T-1],b=cm[T],c=cm[T+1],den=a-2*b+c,p=den?.5*(a-c)/den:0;return sr/(T+p)}
-function tunerTick(){if(++tFrame%2)return;const now=performance.now(),dt=now-tLast;tLast=now;const heard=isPlaying(level());if(silent>3000)$('#tMsg').textContent='No sound from the mic';
+function tunerTick(){if(++tFrame%2)return;const now=performance.now(),dt=now-tLast;tLast=now;const heard=isPlaying(level());if(micQuiet())$('#tMsg').textContent=micNote();
  if(now<tMute){fq=[];return}
  const f=heard?yin(tbuf,mac.sampleRate,tKey=='bass'?36:65):-1;if(f<0||f>1100){tOkMs=0;if(tSeen&&now-tSeen>4000){tSeen=0;tFace(null);$('#tMsg').textContent='Pluck one string and let it ring'}return}
  tSeen=now;fq.push(f);if(fq.length>5)fq.shift();const fs=[...fq].sort((a,b)=>a-b)[fq.length>>1],midi=69+12*Math.log2(fs/440),S=tStr();

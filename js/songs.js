@@ -121,7 +121,7 @@ async function startFollowMic(){const ok=await startMic($('#eSong'));if(!ok){rea
 function stopFollowMic(){fListen=false;$('#fMic').textContent='Listen';unlisten()}
 let fAt=0;function go(i){fAt=performance.now();fi=Math.max(0,Math.min(seq.length-1,i));hold=0;markFollow()}
 function followTick(){const now=performance.now(),dt=now-lastT;lastT=now;const name=seq[fi];if(!name)return;
- const lv=level();if(!isPlaying(lv)){readout($('#fStat'),silent>3000?DEAD:`Strum ${name}`+(cur().capo?` (capo ${cur().capo})`:''));glide($('#fMet'),0);hold=0;fBad=0;chroma();return}
+ const lv=level();if(!isPlaying(lv)){readout($('#fStat'),micQuiet()?micNote():`Strum ${name}`+(cur().capo?` (capo ${cur().capo})`:''));glide($('#fMet'),0);hold=0;fBad=0;chroma();return}
  const cap=cur().capo||0,j=judge(name,cap);glide($('#fMet'),Math.min(1,j.inr/.5));if(cool>0){cool-=dt;return}
  if(j.ok){fBad=0;hold+=dt;readout($('#fStat'),`${name} sounds good`,'ok');
   if(hold>150){if(fi>=seq.length-1){readout($('#fStat'),'Song finished, nice work!','ok');stopFollowMic();return}

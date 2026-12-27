@@ -148,6 +148,12 @@ Or inline like [G]this and [D]this"></textarea></label>
   <button data-go="prac"><b>Chords</b><span>Check a chord, race through changes, look up shapes</span></button>
   <button data-go="read"><b>Note reading</b><span>Quiz yourself on the staff</span></button>
  </div>
+ <h2 class="sub">Microphone</h2>
+ <div class="ctl"><button class="btn" id="mcGo">Test the mic</button><div class="mic" style="flex:1;max-width:260px"><b>Mic</b><span><i></i></span></div></div>
+ <div class="err" id="eMic"></div>
+ <p class="stat" id="mcStat" aria-live="polite"></p>
+ <p class="mut" id="mcTip"></p>
+ <p class="small mut" id="mcInfo"></p>
  <h2 class="sub">Settings</h2>
  <div class="setrow"><label for="sGoal">Daily goal</label><select id="sGoal"><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option></select></div>
  <h2 class="sub">Your songs and progress</h2>
