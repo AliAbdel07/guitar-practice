@@ -16,10 +16,10 @@ function plUI(){const on=pl.state=='play',dm=pl.state=='demo';$('#plGo').textCon
  $('#plMode').querySelectorAll('button').forEach(b=>{b.classList.toggle('on',b.dataset.m==pl.mode);b.setAttribute('aria-pressed',b.dataset.m==pl.mode)});$('#plSp').textContent=Math.round(pl.speed*100)+'%';
  $('#plLab').hidden=pl.i=='g';$('#plLab').classList.toggle('on',pl.letters);$('#plLab').setAttribute('aria-pressed',pl.letters);$('#plSkip').style.visibility=on&&pl.mode=='wait'?'':'hidden';
  $('#plMidi').hidden=!(pl.i=='p'&&navigator.requestMIDIAccess)||midiOn}
-async function plStart(){if(pl.state=='pause'){pl.state='play';plUI();if(pl.mic&&!stream)await startMic(null);return}
+async function plStart(){if(pl.state=='pause'){pl.state='play';plUI();if(pl.mic&&!micOn)await startMic(null);return}
  const me=pl;plReset();try{await getAC()}catch(e){}
  const ok=await startMic(null);if(pl!=me)return;pl.mic=ok;pl.state='play';pl.pos=pl.mode=='time'?-pl.L.bt:-1;pl.cnt=null;stayAwake(true);plUI();
- plSay(ok||midiOn?(pl.mode=='time'?'Listen for the count':'Your turn'):pl.i=='p'?'The mic is off. Tap the keys below, or allow the mic and start again':'The mic is off. Tap the string below, or allow the mic and start again',ok||midiOn?'':'bad');plTarget()}
+ plSay(ok||midiOn?(pl.mode=='time'?'Listen for the count':'Your turn'):micWhy+(pl.i=='p'?' Or tap the keys below.':' Or tap the string below.'),ok||midiOn?'':'bad',true);plTarget()}
 async function plDemo(){if(pl.state=='demo'){pl.state='ready';plReset();plUI();plSay('Your turn. Press Start');return}unlisten();const me=pl;try{await getAC()}catch(e){return}if(pl!=me)return;plReset();pl.state='demo';pl.pos=-1;plUI();plSay('This is how it goes')}
 const plBps=()=>pl.L.bpm*pl.speed/60;
 const pending=()=>pl.groups[pl.idx];
@@ -48,12 +48,12 @@ function plListen(dt,now){const lv=level();if(now-pl.after<130){chroma();pl.trou
  if(r.st=='ok'){pl.struck=false;plHit(g)}
  else if(r.st=='wrong'&&(!prev||pl.struck)){hWrong=-500;plWrong(g,r.heard!=null?`That was ${NAMES[((r.heard%12)+12)%12]}. This is ${gName(g)}`:`${r.miss&&r.miss.length?`Can't hear ${r.miss.map(p=>NAMES[p]).join(' or ')} yet`:r.extra&&r.extra.length?`Heard ${NAMES[r.extra[0]]} too`:'Not clear yet'}. This is ${gName(g)}`)}}
 function plTick(now){if(!pl)return;const dt=Math.min(100,now-pl.last);pl.last=now;const st=pl.state;
- if(st=='play'){if(stream)plListen(dt,now);if(!pl)return;const g=pending(),v=plBps()*dt/1000;
+ if(st=='play'){if(micOn)plListen(dt,now);if(!pl)return;const g=pending(),v=plBps()*dt/1000;
   if(pl.mode=='wait'){const to=g?g.t:pl.len;pl.pos=Math.min(to,pl.pos+Math.max(v,(to-pl.pos-1)*dt/160));if(!g&&pl.pos>=pl.len-.01)return plFinish()}
   else{pl.pos+=v;const c=Math.floor(pl.pos+pl.L.bt);if(pl.pos<0&&c!=pl.cnt){pl.cnt=c;if(ac)click(ac.currentTime+.01,c==0);plSay(String(c+1))}
    while(pending()&&(pl.pos-pending().t)/plBps()>.4){const m=pending();plHit(m,false);plSay(`Missed ${gName(m)}`,'bad')}
    if(pl.pos>=pl.len)return plFinish()}
-  if(silent>3000&&stream)plSay('No sound is reaching the app from the mic','',false)}
+  if(micQuiet()&&micOn)plSay(micNote(),'',false)}
  else if(st=='demo'){pl.pos+=plBps()*dt/1000;for(const g of pl.groups)if(!g.demo&&g.t<=pl.pos){g.demo=true;g.st=1;pl.hits.push({g,at:now});if(g.chord)strumTone(g.chord,false,ac.currentTime+.005,.3);else g.notes.forEach(n=>tone(n.m,{inst:pl.i,dur:n.d/plBps(),vel:.45}));pl.idx=pl.groups.indexOf(g)+1;plTarget(g)}
   if(pl.pos>=pl.len){pl.state='ready';plReset();plUI();plSay('Your turn. Press Start')}}
  plDraw(now);$('#plBar').style.width=Math.max(0,Math.min(100,pl.pos/pl.len*100))+'%';pl.raf=requestAnimationFrame(plTick)}

@@ -77,7 +77,7 @@ $('#qBtns').addEventListener('click',e=>{const b=e.target.closest('[data-n]');if
 $('#qLvl').onchange=()=>{qStreak=0;$('#qStreak').textContent=0;nextQ()};
 $('#qMode').onclick=()=>{qMode=qMode=='tap'?'play':'tap';$('#qMode').textContent=qMode=='tap'?'Mode: tap the name':'Mode: play it';
  $('#qBtns').style.display=qMode=='tap'?'':'none';$('#qPlayCtl').style.display=qMode=='play'?'':'none';if(qMode=='tap')stopRead();nextQ()};
-function readTick(){if(++qFrame%2)return;const lv=level();if(qLock||!isPlaying(lv)){qHist=[];if(silent>3000&&!qLock)$('#qRes').textContent='No sound from the mic';return}
+function readTick(){if(++qFrame%2)return;const lv=level();if(qLock||!isPlaying(lv)){qHist=[];if(micQuiet()&&!qLock)$('#qRes').textContent=micNote();return}
  const f=yin(tbuf,mac.sampleRate);if(f<0)return;const m=Math.round(69+12*Math.log2(f/440));qHist.push(m);if(qHist.length<4)return;qHist=qHist.slice(-4);
  if(!qHist.every(x=>x==m))return;const tgt=nMidi(qNote)-(inst()=='p'?0:12);
  if(m==tgt)qResult(true,`Yes, ${nName(qNote)}!`);
@@ -120,7 +120,7 @@ const expMidi=n=>nMidi(n)-(inst()=='p'?0:12);
 function mTick(){const now=performance.now(),dt=now-mLast;mLast=now;const notes=mFlat(),cur=notes[mPos];if(!cur)return;
  if(mCool>0){mCool-=dt;level();chroma();return}
  const pv=notes[mPos-1],r=hearCheck([expMidi(cur)],dt,pv?[expMidi(pv)]:[]);
- if(r.st=='quiet'&&silent>3000)readout($('#mStat'),'No sound from the mic');
+ if(r.st=='quiet'&&micQuiet())readout($('#mStat'),micNote());
  if(r.st=='ok'){mRight++;mPos++;mBad=-1;mWrongFlag=false;hearReset();const nx=notes[mPos];mCool=nx&&expMidi(nx)==expMidi(cur)?450:150;
   if(!nx){readout($('#mStat'),`Done! ${mRight} right, ${mWrong} wrong. Tap New melody for another.`,'ok',true);drawMelody();return}
   readout($('#mStat'),r.oct?`Right note, but ${r.oct} than written. Next!`:'Yes! Next note','ok',true);drawMelody()}
