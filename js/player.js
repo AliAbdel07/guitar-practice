@@ -47,7 +47,8 @@ function plListen(dt,now){const lv=level();if(now-pl.after<130){chroma();pl.trou
  const r=hearCheck(g.notes.map(n=>n.m),dt,prev?prev.notes.map(n=>n.m):[],ringing(g));
  if(r.st=='ok'){pl.struck=false;plHit(g)}
  else if(r.st=='wrong'&&(!prev||pl.struck)){hWrong=-500;plWrong(g,r.heard!=null?`That was ${NAMES[((r.heard%12)+12)%12]}. This is ${gName(g)}`:`${r.miss&&r.miss.length?`Can't hear ${r.miss.map(p=>NAMES[p]).join(' or ')} yet`:r.extra&&r.extra.length?`Heard ${NAMES[r.extra[0]]} too`:'Not clear yet'}. This is ${gName(g)}`)}}
-function plTick(now){if(!pl)return;const dt=Math.min(100,now-pl.last);pl.last=now;const st=pl.state;
+/* the loop runs until the player closes, so a finished lesson can start again */
+function plTick(now){if(!pl)return;pl.raf=requestAnimationFrame(plTick);const dt=Math.min(100,now-pl.last);pl.last=now;const st=pl.state;
  if(st=='play'){if(micOn)plListen(dt,now);if(!pl)return;const g=pending(),v=plBps()*dt/1000;
   if(pl.mode=='wait'){const to=g?g.t:pl.len;pl.pos=Math.min(to,pl.pos+Math.max(v,(to-pl.pos-1)*dt/160));if(!g&&pl.pos>=pl.len-.01)return plFinish()}
   else{pl.pos+=v;const c=Math.floor(pl.pos+pl.L.bt);if(pl.pos<0&&c!=pl.cnt){pl.cnt=c;if(ac)click(ac.currentTime+.01,c==0);plSay(String(c+1))}
@@ -56,7 +57,7 @@ function plTick(now){if(!pl)return;const dt=Math.min(100,now-pl.last);pl.last=no
   if(micQuiet()&&micOn)plSay(micNote(),'',false)}
  else if(st=='demo'){pl.pos+=plBps()*dt/1000;for(const g of pl.groups)if(!g.demo&&g.t<=pl.pos){g.demo=true;g.st=1;pl.hits.push({g,at:now});if(g.chord)strumTone(g.chord,false,ac.currentTime+.005,.3);else g.notes.forEach(n=>tone(n.m,{inst:pl.i,dur:n.d/plBps(),vel:.45}));pl.idx=pl.groups.indexOf(g)+1;plTarget(g)}
   if(pl.pos>=pl.len){pl.state='ready';plReset();plUI();plSay('Your turn. Press Start')}}
- plDraw(now);$('#plBar').style.width=Math.max(0,Math.min(100,pl.pos/pl.len*100))+'%';pl.raf=requestAnimationFrame(plTick)}
+ plDraw(now);$('#plBar').style.width=Math.max(0,Math.min(100,pl.pos/pl.len*100))+'%'}
 function plFinish(){unlisten();stayAwake(false);flushPrac();const n=pl.groups.length,acc=pl.right/n,ti=pl.mode=='time';let s=acc>=.9?3:acc>=.7?2:acc>=.4?1:0;const capd=!ti&&s==3;if(!ti)s=Math.min(2,Math.max(1,s));
  const d=done(),was=d[pl.L.id]||0;if(s>was){d[pl.L.id]=s;store.set('gp.path',d)}pl.state='ready';plUI();plDraw(performance.now());
  const Ls=allLessons(pl.i),nx=Ls[Ls.indexOf(pl.L)+1],w=Object.entries(pl.bad).sort((a,b)=>b[1]-a[1]).slice(0,4);plSay('');
