@@ -96,7 +96,7 @@ let mStaves=[],mPos=0,mBad=-1;
 function drawMelody(){const o={sp:40,big:1,hit:1};let k=0;
  $('#mStaff').innerHTML=mStaves.map(st=>staff(st.notes.map(n=>{const i=k++;return{...n,col:!mOn?undefined:i<mPos?'var(--ok)':i==mPos?(mBad==i?'var(--bad)':'var(--cue)'):undefined}}),{...o,cl:st.cl})).join('');
  $('#mStaff').classList.toggle('hide',!mLabels)}
-function newMelody(){const c=$('#mClef').value;mStaves=c=='g'?[{cl:'t',notes:melody('t')},{cl:'b',notes:melody('b')}]:[{cl:c,notes:melody(c)}];mPos=0;mBad=-1;drawMelody();if(mOn)$('#mStat').textContent='Play the blue note'}
+function newMelody(){const c=$('#mClef').value;mStaves=c=='g'?[{cl:'t',notes:melody('t')},{cl:'b',notes:melody('b')}]:[{cl:c,notes:melody(c)}];mPos=0;mBad=-1;drawMelody();if(mOn){$('#mAlong').textContent='Stop';$('#mStat').textContent='Play the blue note'}}
 const mFlat=()=>mStaves.flatMap(st=>st.notes.map(n=>({...n,cl:st.cl})));
 $('#mNew').onclick=newMelody;$('#mClef').onchange=newMelody;
 $('#mLab').onclick=()=>{mLabels=!mLabels;$('#mLab').textContent='Letters: '+(mLabels?'on':'off');$('#mLab').classList.toggle('on',mLabels);newMelody()};
@@ -122,11 +122,11 @@ function mTick(){const now=performance.now(),dt=now-mLast;mLast=now;const notes=
  const pv=notes[mPos-1],r=hearCheck([expMidi(cur)],dt,pv?[expMidi(pv)]:[]);
  if(r.st=='quiet'&&micQuiet())readout($('#mStat'),micNote());
  if(r.st=='ok'){mRight++;mPos++;mBad=-1;mWrongFlag=false;hearReset();const nx=notes[mPos];mCool=nx&&expMidi(nx)==expMidi(cur)?450:150;
-  if(!nx){readout($('#mStat'),`Done! ${mRight} right, ${mWrong} wrong. Tap New melody for another.`,'ok',true);drawMelody();return}
+  if(!nx){readout($('#mStat'),`Done! ${mRight} right, ${mWrong} wrong. Tap Play it again, or New melody for another.`,'ok',true);$('#mAlong').textContent='Play it again';drawMelody();return}
   readout($('#mStat'),r.oct?`Right note, but ${r.oct} than written. Next!`:'Yes! Next note','ok',true);drawMelody()}
  else if(r.st=='wrong'){if(!mWrongFlag){mWrong++;mWrongFlag=true}mBad=mPos;readout($('#mStat'),`You played ${NAMES[(r.heard%12+12)%12]}. This note is ${nName(cur)}`,'bad');drawMelody();hWrong=-400}}
 async function startAlongM(){if(!await startMic($('#eRead')))return;mOn=true;mPos=0;mBad=-1;mRight=0;mWrong=0;mWrongFlag=false;hearReset();mLast=performance.now();
  $('#mAlong').textContent='Stop';$('#mAlong').classList.add('on');$('#mMic').style.display='';readout($('#mStat'),'Play the blue note','',true);drawMelody();listen(mTick)}
 function stopAlongM(){if(!mOn)return;mOn=false;unlisten();$('#mAlong').textContent='Play along';$('#mAlong').classList.remove('on');$('#mMic').style.display='none';drawMelody()}
-$('#mAlong').onclick=()=>{if(mOn)return stopAlongM();stopRead();startAlongM()};
+$('#mAlong').onclick=()=>{if(mOn&&mPos<mFlat().length)return stopAlongM();stopRead();startAlongM()};
 function renderRead(){if(!$('#mStaff').innerHTML){$('#mClef').value=store.get('gp.inst','p')=='p'?'g':'t';newMelody()}if(!$('#qLvl').options.length){$('#qInst').value=store.get('gp.inst','p');fillLvl()}if(!$('#lessons').innerHTML)renderLessons();$('#qBest').textContent=store.get('gp.qbest',0);if(!qNote)nextQ()}
